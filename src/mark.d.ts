@@ -1,0 +1,14 @@
+import type { ProductKey, Product } from './tokens.js';
+export { blinkOn } from './tokens.js';
+export const products: Record<ProductKey, Product>;
+type Ctx = CanvasRenderingContext2D;
+export type IconOptions = { product?: ProductKey; variant?: 'solid' | 'colour'; still?: boolean; mode?: 'fav' | 'bleed'; on?: boolean };
+export type WordOptions = { m: number; x?: number; base: number; product?: ProductKey; variant?: 'solid' | 'colour'; still?: boolean; on?: boolean; light?: boolean };
+export function step(): boolean;
+export function tick(): number;
+export function wash(ctx: Ctx, x: number, y: number, w: number, h: number, product?: ProductKey, still?: boolean): void;
+export function icon(ctx: Ctx, px: number, options?: IconOptions): void;
+export function wordWidth(ctx: Ctx, options: { m: number; product?: ProductKey }): number;
+export function word(ctx: Ctx, options: WordOptions): number;
+export function og(ctx: Ctx, W: number, H: number, product?: ProductKey): void;
+export function faviconSvg(product?: ProductKey): string;

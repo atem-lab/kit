@@ -6,10 +6,11 @@
 //   const field = backdrop(canvas);           // canvas sized by CSS; it follows its size
 //   field.setTint('#2de2e6', 0.82);           // lean to a colour; setTint(null, 0) to let go
 //   field.stop();                             // stop drawing
-import { FIELD_GLSL, STOPS_LINEAR, hexLin, program, quad } from './field.js';
+import { FIELD_GLSL, RAMP, STOPS_LINEAR, hexLin, program, quad } from './field.js';
+
+export { RAMP };
 
 export const CELL = 9;            // device px per cell
-export const RAMP = ' .·:-=+*#%@';
 
 const FIELD_FS = `
 precision highp float;

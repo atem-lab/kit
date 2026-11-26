@@ -4,6 +4,9 @@
 // FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how much of a glyph to print). It needs these
 // uniforms declared by the shader that includes it: float uTime; vec3 uStops[6]; vec3 uTint; float uTintMix.
 
+// The glyphs the backdrop prints, lightest to heaviest by the field's ink.
+export const RAMP = ' .·:-=+*#%@';
+
 export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta → yellow → cyan
 
 export const FIELD_GLSL = `
