@@ -1,0 +1,23 @@
+{
+  "name": "@atem-lab/kit",
+  "version": "0.1.0",
+  "description": "ATEM's shared pieces: the field and its ASCII backdrop, the mark (cursor) and the name, tokens and fonts.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": {
+    "./field.js": "./src/field.js",
+    "./backdrop.js": "./src/backdrop.js",
+    "./mark.js": "./src/mark.js",
+    "./tokens.js": "./src/tokens.js",
+    "./tokens.css": "./src/tokens.css",
+    "./fonts.css": "./src/fonts.css",
+    "./name.css": "./src/name.css",
+    "./fonts/*": "./fonts/*"
+  },
+  "files": ["src", "fonts", "scripts"],
+  "scripts": {
+    "icons": "node scripts/icons.mjs",
+    "demo": "node scripts/serve.mjs"
+  },
+  "repository": { "type": "git", "url": "https://github.com/atem-lab/kit.git" }
+}

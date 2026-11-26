@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>kit</title>
+<link rel="stylesheet" href="src/fonts.css"><link rel="stylesheet" href="src/tokens.css"><link rel="stylesheet" href="src/name.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; }
+  canvas.field { position: fixed; inset: 0; width: 100%; height: 100%; }
+  header { position: relative; padding: 16px 24px; display: flex; gap: 40px; }
+  main { position: relative; display: grid; grid-template-columns: repeat(2, auto); gap: 48px 96px; justify-content: center; padding: 96px 24px; }
+</style></head>
+<body>
+<canvas class="field"></canvas>
+<header>
+  <a class="name" href="#"><span class="lab">atem</span><span class="slash"></span></a>
+  <a class="name" data-of="ns" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">north-star</span></a>
+  <a class="name" data-of="g" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">orrery</span></a>
+</header>
+<main id="marks"></main>
+<script type="module">
+import { backdrop } from './src/backdrop.js';
+import * as mark from './src/mark.js';
+backdrop(document.querySelector('canvas.field'));
+await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [];
+for (const p of Object.keys(mark.products)) for (const variant of ['solid', 'colour']) {
+  const c = document.createElement('canvas'); c.width = c.height = 160 * dpr; c.style.width = c.style.height = '160px'; c.style.borderRadius = '22%';
+  host.append(c); all.push({ c, p, variant });
+}
+(function frame(t) {
+  mark.step();
+  for (const o of all) mark.icon(o.c.getContext('2d'), o.c.width, { product: o.p, variant: o.variant, mode: 'bleed', on: mark.blinkOn(t) });
+  requestAnimationFrame(frame);
+})(0);
+</script>
+</body></html>

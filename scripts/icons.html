@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../src/fonts.css"></head>
+<body><pre id="out">pending</pre>
+<script type="module">
+import * as mark from '../src/mark.js';
+await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+const out = {};
+const png = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c.toDataURL('image/png').split(',')[1]; };
+for (const p of Object.keys(mark.products)) {
+  const dir = p === 'atem' ? '' : mark.products[p].slug + '/';
+  for (const s of [16, 32, 48]) out[`${dir}favicon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p }));
+  out[`${dir}favicon.svg`] = btoa(mark.faviconSvg(p));
+  out[`${dir}apple-touch-icon.png`] = png(180, 180, (ctx) => mark.icon(ctx, 180, { product: p, mode: 'bleed' }));
+  for (const s of [192, 512]) out[`${dir}icon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p, mode: 'bleed' }));
+  out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, mode: 'bleed' }));
+  out[`${dir}icon-colour-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, variant: 'colour', still: true, mode: 'bleed' }));
+  out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
+}
+document.getElementById('out').textContent = JSON.stringify(out);
+</script>
+</body></html>
