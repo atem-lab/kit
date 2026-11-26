@@ -20,11 +20,12 @@ export const ease = {
 };
 
 // The products. ink: the solid cursor's colour, and the product's one colour everywhere. ramp: the shades the colour
-// cursor takes from the field (null: all of the field's colours). face: how the name is set after `atem/`.
+// cursor takes from the field (null: all of the field's colours). label: the name after `atem/`, as the site writes it;
+// slug: its address. face: the label's typeface.
 export const products = {
   atem: { name: 'ATEM', ink: colors.white, ramp: null },
-  ns: { name: 'North Star', slug: 'north-star', ink: colors.cyan, ramp: ['#0b2a73', '#1f5fff', '#2de2e6', '#b4fdff'], face: 'mono' },
-  g: { name: 'Orrery', slug: 'orrery', ink: colors.orrery, ramp: ['#5a0718', '#b3123c', '#e8264f', '#ff6f8a'], face: 'major' },
+  ns: { name: 'North Star', label: 'North Star', slug: 'north-star', ink: colors.cyan, ramp: ['#0b2a73', '#1f5fff', '#2de2e6', '#b4fdff'], face: 'mono' },
+  g: { name: 'Orrery', label: 'orrery', slug: 'orrery', ink: colors.orrery, ramp: ['#5a0718', '#b3123c', '#e8264f', '#ff6f8a'], face: 'major' },
 };
 
 // The cursor blinks on for 55 % of 1.1 s.

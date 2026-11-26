@@ -172,7 +172,7 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   ctx.restore();
 }
 
-// The name, as the site sets it: atem in Michroma; for a product a slash and its slug in its own face; then the cursor,
+// The name, as the site sets it: atem in Michroma; for a product a slash and its label in its own face; then the cursor,
 // 0.52 × 1.04 em of the mono size m, on the baseline.
 const productFont = (p, m) => (products[p].face === 'major' ? `400 ${0.9 * m}px "Major Mono Display"` : `400 ${m}px "JetBrains Mono"`);
 const productSpacing = (p, m) => (products[p].face === 'major' ? '0px' : `${-0.045 * m}px`);
@@ -186,7 +186,7 @@ function layout(ctx, m, product) {
     cx += 0.56 * m;
     ctx.font = productFont(product, m);
     if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
-    cx += ctx.measureText(products[product].slug).width;
+    cx += ctx.measureText(products[product].label).width;
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   cx += 0.06 * m;
@@ -209,7 +209,7 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
     ctx.fillRect(-0.05 * m, -0.5225 * m, 0.1 * m, 1.045 * m); ctx.restore();
     ctx.font = productFont(product, m);
     if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
-    ctx.fillStyle = toneInk; ctx.fillText(P.slug, x + L.atemW + 0.56 * m, base);
+    ctx.fillStyle = toneInk; ctx.fillText(P.label, x + L.atemW + 0.56 * m, base);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   const cx = x + L.cursorX, top = base - 0.86 * m, w = 0.52 * m, h = 1.04 * m;

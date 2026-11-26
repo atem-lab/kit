@@ -6,7 +6,7 @@ ATEM's shared pieces, one source for atem-lab.com and the apps:
 |---|---|
 | `src/field.js` | The field: North Star's flow field as one GLSL source (`flow(p)`), its colour stops, WebGL helpers. |
 | `src/backdrop.js` | The ASCII backdrop: the field printed as glyphs (` .·:-=+*#%@`) in 9-px cells, with a tint to lean toward a product's colour. |
-| `src/mark.js` | The mark: the cursor icon, the name (`atem/north-star▮`), the link preview, the favicon SVG. |
+| `src/mark.js` | The mark: the cursor icon, the name (`atem/North Star▮`), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, slug, colour, shades), the blink. |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display (SIL OFL 1.1, licences beside them). |

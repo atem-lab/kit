@@ -1,6 +1,6 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ATEM's shared pieces: the field and its ASCII backdrop, the mark (cursor) and the name, tokens and fonts.",
   "type": "module",
   "sideEffects": ["*.css"],
