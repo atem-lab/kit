@@ -55,6 +55,23 @@ await check('backdrop: density widens the forms', async () => {
   return dense > sparse ? true : `density 1.8 covers ${dense}, 0.6 covers ${sparse}`;
 });
 
+// A mask: fully covered draws every cell, half revealed lets about half the page through, a transparent canvas with no
+// field is empty cells over the page.
+await check('backdrop mask and transparency', async () => {
+  const cv = document.createElement('canvas'); cv.className = 'b'; document.body.append(cv);
+  const b = backdrop(cv, { paused: true, transparent: true });
+  await new Promise((r) => setTimeout(r, 50));
+  const alpha = () => { b.frame(31); const d = read(cv).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); };
+  b.setMask('covered'); const all = alpha();
+  b.setMask('revealing', 0.5); const half = alpha();
+  b.setMask('off'); b.set({ field: false }); const empty = read((b.frame(31), cv)).data;
+  b.stop(); cv.remove();
+  let lit = 0; for (let i = 0; i < empty.length; i += 4) if (empty[i] + empty[i + 1] + empty[i + 2] > 0) lit++;
+  if (all < 0.99) return `covered shows ${all}`;
+  if (half < 0.35 || half > 0.65) return `half revealed shows ${half}`;
+  return lit === 0 ? true : `no field still lit ${lit} pixels`;
+});
+
 // The agent, in each theme.
 for (const theme of ['dark', 'light']) {
   await check(`agent draws, ${theme}`, () => {

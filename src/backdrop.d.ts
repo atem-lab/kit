@@ -39,12 +39,21 @@ export type BackdropOptions = {
   clock?: (() => number) | null;
   /** true: draw only on frame(t) or set(). Default false. */
   paused?: boolean;
+  /** false: no field, only empty cells (a mask still covers with them). Default true. */
+  field?: boolean;
+  /** true: a canvas that shows the page through where a mask leaves it open. Set at creation. Default false. */
+  transparent?: boolean;
+  /** Called every animation frame before drawing. */
+  onFrame?: ((backdrop: Backdrop, dt: number) => void) | null;
 };
-export const DEFAULTS: Required<Omit<BackdropOptions, 'background' | 'ink' | 'weight'>>;
+export type MaskMode = 'off' | 'covering' | 'revealing' | 'covered';
+export const MASK_MODES: Record<MaskMode, number>;
+export const DEFAULTS: Required<Omit<BackdropOptions, 'background' | 'ink' | 'weight' | 'onFrame' | 'clock'>> & { clock: null; onFrame: null };
 export type Backdrop = {
   set(options: BackdropOptions): void;
   setTint(hex: string | null, amount: number): void;
   setDim(value: number): void;
+  setMask(mode: MaskMode, progress?: number): void;
   frame(t: number): void;
   readonly options: BackdropOptions;
   stop(): void;

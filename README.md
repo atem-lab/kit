@@ -27,7 +27,8 @@ backdrop(canvas);                                    // the defaults: dark, the 
 const b = backdrop(canvas, { theme: 'light' });      // ink printed on paper
 b.set({ density: 1.4, colors: ['#2de2e6', '#3d7bff'], speed: 0.5 });
 b.setTint('#e8264f', 0.82);                          // lean toward a colour, eased; setTint(null, 0) lets go
-b.setDim(0.5);                                       // how much shows, eased
+b.setDim(0.5);                                       // how much shows, eased (set({ dim }) is at once)
+b.setMask('revealing', 0.4);                         // cell by cell
 b.frame(31);                                         // draw one frame at 31 s (with `paused: true`, nothing else)
 b.stop();
 ```
@@ -46,9 +47,16 @@ b.stop();
 | `dim` | how much shows, 0 … 1 | 1 |
 | `ramp` · `font` · `weight` | the glyphs, their face and weight | ` .·:-=+*#%@` · JetBrains Mono · dark 500, light 700 |
 | `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · draw only on `frame()` | 30 · its own · false |
+| `field` | `false`: only empty cells (a mask still covers with them) | true |
+| `transparent` | a canvas that shows the page through where a mask leaves it open (set at creation) | false |
+| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)` | none |
+
+A **mask** hides or shows it cell by cell, each cell at its own random moment: `setMask('covering', p)` covers as `p`
+goes 0 → 1, `'revealing'` uncovers, `'covered'` is all covered, `'off'` draws everything. With `transparent: true` an
+uncovered cell lets the page through: North Star's loading curtain is the backdrop dissolving into the page this way.
 
 The field (`field.js`) is apart from the backdrop because it is drawn in more than one way: as glyphs here, as a
-colour wash inside the colour cursor (`mark.js`), and by North Star's own three.js pass, which includes `FIELD_GLSL`.
+colour wash inside the colour cursor (`mark.js`), and by any app that draws it its own way (`FIELD_GLSL` is the one source).
 
 ## The agent
 
@@ -81,19 +89,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.3.1
+npm install github:atem-lab/kit#v0.4.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.3.1        # in the site's repo: fetches the tag into /kit/v0.3.1/
+scripts/kit.sh v0.4.0        # in the site's repo: fetches the tag into /kit/v0.4.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.3.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.4.0/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.3.1/src/backdrop.js';
+  import { backdrop } from '/kit/v0.4.0/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```

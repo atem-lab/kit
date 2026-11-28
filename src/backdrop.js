@@ -27,8 +27,15 @@
 //   font        the glyphs' face                                                                  'JetBrains Mono'
 //   weight      the glyphs' weight                                                                 dark 500, light 700
 //   fps         steps per second of the flow                                                                     30
-//   clock       a function giving the time in seconds, to drive it from outside                     (its own clock)
+//   clock       a function giving the time in seconds, to drive it from outside; used as it is      (its own clock)
 //   paused      true: draw only on frame(t) or set()                                                          false
+//   field       false: no field, only empty cells (a mask still covers with them)                              true
+//   transparent true: a canvas that shows the page through where a mask leaves it open                       false
+//   onFrame     called every animation frame before drawing, with (backdrop, dt in ms)                         none
+//
+// A mask hides or shows the backdrop cell by cell, each cell at its own random moment: setMask('covering', p) covers
+// as p goes 0 → 1, 'revealing' uncovers, 'covered' is all covered, 'off' (the default) draws everything. With
+// `transparent`, a cell not covered lets the page through: a loading curtain that dissolves into the page.
 import { FIELD_GLSL, RAMP, STOPS, hexLin, program, quad, stopsFrom } from './field.js';
 
 export { RAMP };
@@ -40,8 +47,9 @@ export const THEMES = {
 };
 export const DEFAULTS = {
   theme: 'dark', colors: STOPS, density: 1, gain: 1.4, saturation: 1, speed: 1, scale: 1, cell: CELL, calm: 0.14, dim: 1,
-  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false,
+  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null,
 };
+export const MASK_MODES = { off: 0, covering: 1, revealing: 2, covered: 3 };
 
 const FIELD_FS = `
 precision highp float;
@@ -78,6 +86,11 @@ uniform float uGain;
 uniform float uDim;
 uniform float uLight;
 uniform vec3 uPaper;
+uniform float uMaskMode;
+uniform float uProgress;
+// The light pass's own display curve (2.2), as North Star's print has always used it.
+vec3 display(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+float hash12(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 toSrgb(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(vec3(0.0031308), c));
@@ -101,22 +114,32 @@ void main() {
     float chroma = peak > 1e-3 ? (peak - min(c.r, min(c.g, c.b))) / peak : 0.0;
     vec3 ink = mix(vec3(0.015), c / max(peak, 1e-3) * 0.95, chroma * uSaturation);
     float cover = min(pow(clamp(w * uGain, 0.0, 1.0) * glyph, 0.6) * uDim, 1.0);
-    gl_FragColor = vec4(mix(toSrgb(uPaper), toSrgb(ink), cover), 1.0);
-    return;
+    col = pow(mix(display(uPaper), display(ink), display(vec3(cover)).r), vec3(2.2));
+  } else {
+    // Lit on the background (black by default: the glyphs alone).
+    col = min(col + uPaper, vec3(1.0));
   }
-  // Lit on the background (black by default: the glyphs alone).
-  gl_FragColor = vec4(toSrgb(min(col + uPaper, vec3(1.0))), 1.0);
+  float alpha = 1.0;
+  if (uMaskMode > 0.5) {
+    // Each cell flips at its own random moment, so it builds in no particular order.
+    float d = hash12(cell);
+    float covered = uMaskMode < 1.5 ? step(d, uProgress) : uMaskMode < 2.5 ? step(uProgress, d) : 1.0;
+    alpha = covered;
+    col *= covered; // premultiplied
+  }
+  gl_FragColor = vec4(toSrgb(col), alpha);
 }`;
 
 export function backdrop(canvas, options = {}) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
-  const none = { set() {}, setTint() {}, setDim() {}, frame() {}, stop() {}, get options() { return { ...DEFAULTS, ...options }; } };
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, powerPreference: 'low-power' });
+  const none = { set() {}, setTint() {}, setDim() {}, setMask() {}, frame() {}, stop() {}, get options() { return { ...DEFAULTS, ...options }; } };
   // Without WebGL the page shows the background alone.
-  canvas.style.background ||= options.background || (THEMES[options.theme] || THEMES.dark).background;
+  if (!options.transparent) canvas.style.background ||= options.background || (THEMES[options.theme] || THEMES.dark).background;
   if (!gl) return none;
   canvas.style.background = '';
 
-  let o = { ...DEFAULTS };
+  const DEFAULTS_SEEN = { ...DEFAULTS };
+  let o = DEFAULTS_SEEN;
   let theme = THEMES.dark, stops = stopsFrom(STOPS), paper = hexLin(THEMES.dark.background), weight = theme.weight;
   const field = program(gl, FIELD_FS);
   const ascii = program(gl, ASCII_FS);
@@ -151,11 +174,13 @@ export function backdrop(canvas, options = {}) {
 
   function apply(next) {
     const before = o;
+    // Nothing new (a caller may set the same values every frame): nothing to redraw.
+    if (before !== DEFAULTS_SEEN && Object.keys(next).every((k) => next[k] === before[k])) return;
     o = { ...o, ...next };
     theme = THEMES[o.theme] || THEMES.dark;
     // A background given stays; without one, the theme's.
-    paper = hexLin(o.background || theme.background);
-    stops = stopsFrom(o.colors && o.colors.length ? o.colors : STOPS);
+    if (before === DEFAULTS_SEEN || 'background' in next || 'theme' in next) paper = hexLin(o.background || theme.background);
+    if (before === DEFAULTS_SEEN || 'colors' in next) stops = stopsFrom(o.colors && o.colors.length ? o.colors : STOPS);
     const w = o.weight || theme.weight;
     if (w !== weight || o.ramp !== before.ramp || o.font !== before.font) { weight = w; drawAtlas(); }
     if ('dim' in next) dim.target = dim.value = o.dim;
@@ -189,6 +214,7 @@ export function backdrop(canvas, options = {}) {
 
   const tint = { rgb: [1, 1, 1], to: [1, 1, 1], mix: 0, target: 0 };
   const dim = { value: 1, target: 1 };
+  const mask = { mode: 0, progress: 0 };
   function render(t) {
     const w = canvas.width, h = canvas.height, light = o.theme === 'light';
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -204,7 +230,8 @@ export function backdrop(canvas, options = {}) {
     gl.uniform1f(field.u.uDensity, o.density);
     gl.uniform1f(field.u.uScale, o.scale);
     gl.uniform1f(field.u.uCalm, o.calm);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (o.field) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(ascii.p);
@@ -224,6 +251,8 @@ export function backdrop(canvas, options = {}) {
     gl.uniform1f(ascii.u.uDim, dim.value);
     gl.uniform1f(ascii.u.uLight, light ? 1 : 0);
     gl.uniform3fv(ascii.u.uPaper, paper);
+    gl.uniform1f(ascii.u.uMaskMode, mask.mode);
+    gl.uniform1f(ascii.u.uProgress, mask.progress);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -235,7 +264,9 @@ export function backdrop(canvas, options = {}) {
   let easedAt = performance.now();
   const start = performance.now();
   let last = -1, raf = 0, stopped = false;
-  const now = () => (o.clock ? o.clock() : ((performance.now() - start) / 1000) * o.speed);
+  // An outside clock is used as it is (it keeps its own steps); its own steps at fps.
+  const now = () => (o.clock ? o.clock() : Math.floor(((performance.now() - start) / 1000) * o.speed * o.fps) / o.fps);
+  let frameAt = performance.now();
   function ease(at) {
     const k = 1 - Math.exp(-(at - easedAt) / 160);
     easedAt = at;
@@ -255,14 +286,18 @@ export function backdrop(canvas, options = {}) {
   function tick() {
     if (stopped) return;
     resize();
-    ease(performance.now());
-    const t = Math.floor(now() * o.fps) / o.fps;
+    const at = performance.now();
+    if (o.onFrame) o.onFrame(api, at - frameAt);
+    frameAt = at;
+    if (stopped) return;
+    ease(at);
+    const t = now();
     if (!o.paused && (t !== last || dirty)) { last = t; dirty = false; render(t); }
     raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);
 
-  return {
+  const api = {
     /** Change any option; the rest keep theirs. */
     set(next) { apply(next); },
     /** Lean the field to a colour (amount 0..1, eased); null and 0 let go. */
@@ -271,7 +306,18 @@ export function backdrop(canvas, options = {}) {
     setDim(value) { dim.target = value; o.dim = value; },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
     frame(t) { resize(); render(t); },
+    /** Hide or show it cell by cell: 'off' | 'covering' | 'revealing' | 'covered', progress 0..1. */
+    setMask(mode, progress = 0) {
+      const m = MASK_MODES[mode] ?? 0;
+      if (m !== mask.mode || progress !== mask.progress) { mask.mode = m; mask.progress = progress; dirty = true; }
+    },
     get options() { return { ...o }; },
-    stop() { stopped = true; cancelAnimationFrame(raf); },
+    /** Stop drawing and give the GPU context back. */
+    stop() {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
   };
+  return api;
 }
