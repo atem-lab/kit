@@ -1,15 +1,39 @@
-// The field: North Star's flow field (its AmbientField), the one source for everything drawn from it — the ASCII
-// backdrop (backdrop.js) and the colour cursor (mark.js). GLSL ES 1.0 (WebGL 1).
+// The field: ATEM's flowing pattern, the one source for everything drawn from it. It is the *what* (at each point and
+// moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (backdrop.js), the
+// colour cursor fills a rectangle with its colours (mark.js), and an app may draw it its own way (North Star's three.js
+// pass includes FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
 //
-// FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how much of a glyph to print). It needs these
+// Forms come in overlapping generations, about every 9 s: each is born, drifts with the flow, grows denser, then fades
+// while the next rises elsewhere. Its hue follows the flow's folds along a ribbon of colours; now and then a wave is
+// white.
+//
+// FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how heavy a glyph to print). It needs these
 // uniforms declared by the shader that includes it: float uTime; vec3 uStops[6]; vec3 uTint; float uTintMix.
+// Optional: `#define FIELD_DENSITY <float expr>` before it widens (>1) or narrows (<1) the forms; 1 (the default) is
+// exactly the original field.
 
 // The glyphs the backdrop prints, lightest to heaviest by the field's ink.
 export const RAMP = ' .·:-=+*#%@';
 
 export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta → yellow → cyan
 
+// Any list of colours (at least one) as the shader's six stops: a closed loop through them, back to the first, sampled
+// at five even steps in linear light. The default ribbon is STOPS itself.
+export function stopsFrom(colors = STOPS) {
+  if (colors === STOPS) return STOPS_LINEAR;
+  const loop = [...colors, colors[0]].map(hexLin);
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const x = (i / 5) * (loop.length - 1), k = Math.min(loop.length - 2, Math.floor(x)), f = x - k;
+    for (let c = 0; c < 3; c++) out.push(loop[k][c] + (loop[k + 1][c] - loop[k][c]) * f);
+  }
+  return new Float32Array(out);
+}
+
 export const FIELD_GLSL = `
+#ifndef FIELD_DENSITY
+#define FIELD_DENSITY 1.0
+#endif
 const float PI = 3.14159265;
 const float LIFE = 9.0;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -29,8 +53,9 @@ float generation(vec2 p, vec2 r, float seed, float age) {
   vec2 off = vec2(seed * 17.31, seed * 9.17) + dir * age * 0.35;
   vec2 w = ROT * p + (r - 0.5) * 1.8 + off;
   float strands = fbm(vec2(w.x * 0.7 + age * 0.4, w.y * 8.0));
-  float body = smoothstep(0.4, 0.7, fbm(w * vec2(0.6, 1.8) + 2.0 * r));
-  float shape = smoothstep(0.38, 0.78, strands) * body;
+  float spread = (FIELD_DENSITY - 1.0) * 0.12;
+  float body = smoothstep(0.4 - spread, 0.7 - spread, fbm(w * vec2(0.6, 1.8) + 2.0 * r));
+  float shape = smoothstep(0.38 - spread, 0.78 - spread, strands) * body;
   float env = smoothstep(0.0, 0.55, age) * (1.0 - smoothstep(1.25, 2.0, age));
   float swell = 0.55 + 0.75 * sin(PI * clamp(age / 2.0, 0.0, 1.0));
   return shape * env * swell;

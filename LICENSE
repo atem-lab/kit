@@ -1,0 +1,12 @@
+Copyright (c) 2026 Atahan Kılıç (ATEM). All rights reserved.
+
+This repository is public so that its code can be read. No licence is granted to anyone. You may not use, copy,
+modify, merge, publish, distribute, sublicense or sell this software or any part of it, in whole or in part, in any
+form, without prior written permission from the copyright holder. Reading it on GitHub, and the forking GitHub's terms
+of service allow on its own site, give no further right.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+Third-party parts keep their own licences:
+- The fonts in fonts/ (Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display) are under the SIL Open Font
+  License 1.1; each licence is beside its font (fonts/LICENSE-*.txt).

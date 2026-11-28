@@ -1,0 +1,20 @@
+export type AgentTheme = 'dark' | 'light';
+export type AgentColors = { front: string; mid: string; back: string; accent: string; eye: string };
+export const AGENT_GLYPHS: string;
+export const AGENT_THEMES: Record<AgentTheme, AgentColors>;
+export type AgentState = {
+  theme?: AgentTheme;
+  colors?: Partial<AgentColors>;
+  spin?: number;
+  think?: number;
+  talk?: number;
+  eat?: number;
+  glad?: boolean;
+  look?: [number, number];
+  blink?: number;
+};
+export function drawAgent(ctx: CanvasRenderingContext2D, size: number, t: number, state?: AgentState): void;
+export function resetAgentGlyphs(): void;
+export type AgentMood = 'idle' | 'thinking' | 'talking' | 'glad';
+export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null }): void; stop(): void };
+export function agent(canvas: HTMLCanvasElement, options?: { theme?: AgentTheme; colors?: Partial<AgentColors>; fps?: number; mood?: AgentMood }): Agent;

@@ -1,7 +1,7 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.2.0",
-  "description": "ATEM's shared pieces: the field and its ASCII backdrop, the mark (cursor) and the name, tokens and fonts.",
+  "version": "0.3.0",
+  "description": "ATEM's shared pieces: the field and its ASCII backdrop, the agent, the mark, tokens and fonts.",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -26,19 +26,27 @@
     "./tokens.css": "./src/tokens.css",
     "./fonts.css": "./src/fonts.css",
     "./name.css": "./src/name.css",
-    "./fonts/*": "./fonts/*"
+    "./fonts/*": "./fonts/*",
+    "./agent.js": {
+      "types": "./src/agent.d.ts",
+      "default": "./src/agent.js"
+    }
   },
   "files": [
     "src",
     "fonts",
-    "scripts"
+    "scripts",
+    "LICENSE"
   ],
   "scripts": {
     "icons": "node scripts/icons.mjs",
-    "demo": "node scripts/serve.mjs"
+    "demo": "node scripts/serve.mjs",
+    "check": "node scripts/check.mjs"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/atem-lab/kit.git"
-  }
+  },
+  "private": true,
+  "license": "UNLICENSED"
 }

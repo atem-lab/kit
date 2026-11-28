@@ -2,27 +2,91 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>kit</title>
 <link rel="stylesheet" href="src/fonts.css"><link rel="stylesheet" href="src/tokens.css"><link rel="stylesheet" href="src/name.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #fff; }
+  html, body { margin: 0; min-height: 100%; background: #000; color: #fff; font: 13px/1.4 var(--atem-mono); }
+  body[data-theme=light] { background: #f3f3f3; color: #111; }
   canvas.field { position: fixed; inset: 0; width: 100%; height: 100%; }
-  header { position: relative; padding: 16px 24px; display: flex; gap: 40px; }
-  main { position: relative; display: grid; grid-template-columns: repeat(2, auto); gap: 48px 96px; justify-content: center; padding: 96px 24px; }
+  header { position: relative; padding: 16px 24px; display: flex; gap: 40px; flex-wrap: wrap; }
+  body[data-theme=light] .name { color: #111; }
+  .panel { position: fixed; right: 16px; top: 16px; width: 300px; max-height: calc(100vh - 32px); overflow: auto; padding: 14px; border-radius: 12px; background: rgba(0,0,0,0.78); color: #e6e6e6; backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 10px; }
+  .panel label { display: grid; grid-template-columns: 82px 1fr 40px; gap: 8px; align-items: center; }
+  .panel input[type=range] { width: 100%; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  button.on { background: #fff; color: #000; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 11px; color: #9a9a9a; }
+  .stage { position: relative; display: flex; gap: 40px; align-items: center; padding: 48px 24px; flex-wrap: wrap; }
+  .orb { width: 220px; height: 220px; }
 </style></head>
-<body>
+<body data-theme="dark">
 <canvas class="field"></canvas>
 <header>
   <a class="name" href="#"><span class="lab">atem</span><span class="slash"></span></a>
   <a class="name" data-of="ns" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">North Star</span></a>
   <a class="name" data-of="g" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">orrery</span></a>
 </header>
-<main id="marks"></main>
+<div class="stage"><canvas class="orb"></canvas><div class="row" id="marks"></div></div>
+<div class="panel" id="panel">
+  <div class="row" data-k="theme"><button data-v="dark" class="on">dark</button><button data-v="light">light</button></div>
+  <div class="row" data-k="colors"><button data-v="atem" class="on">ATEM</button><button data-v="ns">North Star</button><button data-v="g">Orrery</button><button data-v="grey">grey</button></div>
+  <label>density <input type="range" data-k="density" min="0.3" max="2.2" step="0.05" value="1"><span></span></label>
+  <label>ink <input type="range" data-k="ink" min="0.5" max="2.5" step="0.05" value="1.4"><span></span></label>
+  <label>gain <input type="range" data-k="gain" min="0.5" max="2.5" step="0.05" value="1.4"><span></span></label>
+  <label>saturation <input type="range" data-k="saturation" min="0" max="1" step="0.05" value="1"><span></span></label>
+  <label>speed <input type="range" data-k="speed" min="0" max="4" step="0.1" value="1"><span></span></label>
+  <label>scale <input type="range" data-k="scale" min="0.4" max="3" step="0.05" value="1"><span></span></label>
+  <label>cell <input type="range" data-k="cell" min="5" max="24" step="1" value="9"><span></span></label>
+  <label>calm <input type="range" data-k="calm" min="0" max="0.6" step="0.01" value="0.14"><span></span></label>
+  <label>dim <input type="range" data-k="dim" min="0" max="1.5" step="0.05" value="1"><span></span></label>
+  <div class="row" data-k="mood"><button data-v="idle" class="on">idle</button><button data-v="thinking">thinking</button><button data-v="talking">talking</button><button data-v="glad">glad</button></div>
+  <pre id="code"></pre>
+</div>
 <script type="module">
-import { backdrop } from './src/backdrop.js';
+// The kit's playground: every backdrop option live, the code for what's chosen, the agent and every product's mark.
+import { backdrop, DEFAULTS, THEMES } from './src/backdrop.js';
+import { agent } from './src/agent.js';
 import * as mark from './src/mark.js';
-backdrop(document.querySelector('canvas.field'));
-await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+import { products } from './src/tokens.js';
+
+const RIBBONS = { atem: null, ns: products.ns.ramp, g: products.g.ramp, grey: ['#ffffff', '#8a8a8a'] };
+const field = backdrop(document.querySelector('canvas.field'));
+const orb = agent(document.querySelector('canvas.orb'));
+const chosen = {};
+const panel = document.getElementById('panel');
+function show() {
+  const opts = Object.entries(chosen).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
+  document.getElementById('code').textContent = `backdrop(canvas${opts ? `, { ${opts} }` : ''})`;
+}
+panel.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const row = b.parentElement, k = row.dataset.k, v = b.dataset.v;
+  row.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  if (k === 'theme') {
+    document.body.dataset.theme = v; orb.set({ theme: v });
+    if (v === 'dark') delete chosen.theme; else chosen.theme = v;
+    delete chosen.ink;
+    const ink = panel.querySelector('[data-k=ink]'); ink.value = THEMES[v].ink; ink.nextElementSibling.textContent = ink.value;
+    field.set({ theme: v, ink: undefined });
+  } else if (k === 'colors') {
+    const c = RIBBONS[v];
+    field.set({ colors: c || DEFAULTS.colors });
+    if (c) chosen.colors = c; else delete chosen.colors;
+  } else if (k === 'mood') orb.set({ mood: v });
+  show();
+});
+panel.addEventListener('input', (e) => {
+  const k = e.target.dataset.k, v = +e.target.value;
+  e.target.nextElementSibling.textContent = v;
+  if (k === 'dim') field.setDim(v); else field.set({ [k]: v });
+  chosen[k] = v; show();
+});
+panel.querySelectorAll('input').forEach((i) => (i.nextElementSibling.textContent = i.value));
+show();
+
+// Every product's mark: solid (blinking) and colour (flowing, never blinking).
+await Promise.all(['400 20px Michroma', '500 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
 const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [];
-for (const p of Object.keys(mark.products)) for (const variant of ['solid', 'colour']) {
-  const c = document.createElement('canvas'); c.width = c.height = 160 * dpr; c.style.width = c.style.height = '160px'; c.style.borderRadius = '22%';
+for (const p of Object.keys(products)) for (const variant of ['solid', 'colour']) {
+  const c = document.createElement('canvas'); c.width = c.height = 96 * dpr; c.style.width = c.style.height = '96px'; c.style.borderRadius = '22%';
   host.append(c); all.push({ c, p, variant });
 }
 (function frame(t) {

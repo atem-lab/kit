@@ -4,41 +4,13 @@
 // For each product (ATEM at the root, the others in their slug's folder): favicon.svg, favicon.ico (16, 32, 48),
 // favicon-16/32/48.png, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png, icon-colour-512.png,
 // og.png. Chrome: CHROME=/path/to/chrome, else the usual install places.
-import { createServer } from 'node:http';
+// Each file is drawn by mark.js, so changing the mark there and running this is all a new icon takes.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { execFile } from 'node:child_process';
-import { dirname, join, extname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { root, runPage } from './chrome.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] || join(root, 'dist/icons'));
-const chrome = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-].find(existsSync);
-if (!chrome) { console.error('Chrome not found: set CHROME.'); process.exit(1); }
-
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const server = createServer(async (req, res) => {
-  const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
-  let body;
-  try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(body);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/scripts/icons.html`;
-
-const dom = await new Promise((ok, fail) => execFile(chrome,
-  ['--headless=new', '--virtual-time-budget=8000', '--dump-dom', url],
-  { maxBuffer: 64 * 1024 * 1024, timeout: 120000 }, (err, stdout) => (err ? fail(err) : ok(stdout))));
-server.close();
-
-const m = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/);
-if (!m || m[1] === 'pending') { console.error('The page did not finish rendering.'); process.exit(1); }
-const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const files = JSON.parse(unescape(m[1]));
+const files = await runPage('scripts/icons.html');
 
 for (const [name, b64] of Object.entries(files)) {
   const p = join(out, name);
