@@ -68,6 +68,10 @@ a.set({ mood: 'thinking' });                         // 'idle' | 'thinking' | 't
 drawAgent(ctx, 620, t, { think: 1, look: [-0.1, 0], theme: 'light' });   // one frame, everything from the state
 ```
 
+An agent of its own (North Star's mascot, with its moods) builds on the same parts: `lattice(n)` (the dots),
+`projector(spin, tilt)` (turned and tilted, as seen), `shade(x, y, z)` (how bright), `glyphIndex(b)` (which glyph) and
+`nearEye(x, y, eye)` (the clear margin round an eye).
+
 ## The mark
 
 A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
@@ -89,19 +93,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.4.0
+npm install github:atem-lab/kit#v0.5.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.4.0        # in the site's repo: fetches the tag into /kit/v0.4.0/
+scripts/kit.sh v0.5.0        # in the site's repo: fetches the tag into /kit/v0.5.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.4.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.0/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.4.0/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.0/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -112,9 +116,9 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.4.0 && git push origin main v0.4.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.0 && git push origin main v0.5.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
-3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.4.0`, or `scripts/kit.sh v0.4.0`
+3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.0`, or `scripts/kit.sh v0.5.0`
    and the pages' paths), and if the mark changed, copy in the new icons.
 
 ## Checks

@@ -1,6 +1,13 @@
 export type AgentTheme = 'dark' | 'light';
 export type AgentColors = { front: string; mid: string; back: string; accent: string; eye: string };
 export const AGENT_GLYPHS: string;
+export const AGENT_TILT: number;
+export type Point = [number, number, number];
+export function lattice(n: number): Point[];
+export function projector(spin: number, tilt?: number): (x: number, y: number, z: number) => Point;
+export function shade(x: number, y: number, z: number): number;
+export function glyphIndex(b: number, n?: number): number;
+export function nearEye(x: number, y: number, eye: { x: number; y: number; rx: number; ry: number }, kx?: number, ky?: number): boolean;
 export const AGENT_THEMES: Record<AgentTheme, AgentColors>;
 export type AgentState = {
   theme?: AgentTheme;

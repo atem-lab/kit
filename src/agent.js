@@ -24,15 +24,35 @@ export const AGENT_THEMES = {
   light: { front: '#111111', mid: '#5c5c5c', back: '#b8b8b8', accent: '#0095ad', eye: '#111111' },
 };
 
-const TILT = 0.38;
+// ── The sphere's parts, for anyone drawing an agent of their own (North Star's mascot builds its moods on these).
+
+/** How far the sphere leans toward the viewer, in radians. */
+export const AGENT_TILT = 0.38;
+/** n points spread evenly on a unit sphere (a Fibonacci lattice), each [x, y, z]. */
+export function lattice(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * Math.PI * (3 - Math.sqrt(5));
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  });
+}
+/** Turned by `spin` round the upright axis, then tilted toward the viewer: (x, y, z) → [x, y, z] as seen (z > 0 near). */
+export function projector(spin, tilt = AGENT_TILT) {
+  const cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tilt), st = Math.sin(tilt);
+  return (x, y, z) => {
+    const x1 = x * cs + z * sn, z1 = -x * sn + z * cs;
+    return [x1, y * ct - z1 * st, y * st + z1 * ct];
+  };
+}
+/** How bright a dot is (0..1), as seen: lit from the upper left, in front; the far side dim. */
+export const shade = (x, y, z) => (z < 0 ? 0.14 + (z + 1) * 0.14 : 0.3 + Math.max(0, x * -0.45 + y * 0.5 + z * 0.74) * 0.7);
+/** The glyph for a brightness, as an index into `glyphs` (never the blank first one). */
+export const glyphIndex = (b, n = AGENT_GLYPHS.length) => Math.min(n - 1, Math.max(1, Math.round(b * (n - 1))));
+/** Whether a dot at (x, y) falls in the clear margin round an eye { x, y, rx, ry }, so the eyes read. */
+export const nearEye = (x, y, e, kx = 1.6, ky = 1.4) => Math.hypot((x - e.x) / (e.rx * kx), (y - e.y) / (e.ry * ky)) < 1;
+
 // The design's own units: a 1240 square, the sphere's radius 490, a glyph cell 40.
 const UNIT = 1240, RADIUS = 490, GLYPH = 40, FONT = 33, EYE_UP = 24;
-
-// Evenly spread points on a unit sphere (a Fibonacci lattice).
-const POINTS = Array.from({ length: 1100 }, (_, i) => {
-  const y = 1 - (2 * (i + 0.5)) / 1100, r = Math.sqrt(1 - y * y), a = i * Math.PI * (3 - Math.sqrt(5));
-  return [Math.cos(a) * r, y, Math.sin(a) * r];
-});
+const POINTS = lattice(1100);
 
 // One atlas per set of colours and cell size: rows front, mid, back, accent; columns the glyphs.
 const atlases = new Map();
@@ -66,17 +86,17 @@ export function drawAgent(ctx, size, t, state = {}) {
   const a = t * (spin + think * 1.4), pulse = 1 + eat * 0.02 * Math.sin(t * 5);
   const eyes = [-1, 1].map((s) => ({ x: mid + (s * 0.3 + lx) * R, y: mid + ly * R - EYE_UP * k, rx: R * 0.125, ry: R * 0.215 }));
   ctx.clearRect(0, 0, size, size);
+  const seen = projector(a);
   for (const [px, py, pz] of POINTS) {
-    const X = px * Math.cos(a) + pz * Math.sin(a), Z0 = -px * Math.sin(a) + pz * Math.cos(a);
-    const Y = py * Math.cos(TILT) - Z0 * Math.sin(TILT), Z = py * Math.sin(TILT) + Z0 * Math.cos(TILT);
+    const [X, Y, Z] = seen(px, py, pz);
     const sx = mid + X * R * pulse, sy = mid - Y * R * pulse;
     // No dots where the eyes are, on the near side.
-    if (Z > 0 && eyes.some((e) => Math.hypot((sx - e.x) / (e.rx * 1.6), (sy - e.y) / (e.ry * 1.4)) < 1)) continue;
+    if (Z > 0 && eyes.some((e) => nearEye(sx, sy, e))) continue;
     const rim = Math.hypot(X, Y);
     const wave = Math.max(eat * Math.max(0, Math.sin(rim * 9 + t * 7)) ** 6, talk * Math.max(0, Math.sin(Math.hypot(X - lx, Y + ly) * 8 - t * 6)) ** 6);
-    const b = Z < 0 ? 0.14 + (Z + 1) * 0.14 : 0.3 + 0.7 * Math.max(0, X * -0.45 + Y * 0.5 + Z * 0.74);
+    const b = shade(X, Y, Z);
     const row = (think > 0.3 && Math.abs(Math.sin(Y * 3 - t * 5)) < 0.22) || (wave > 0.4 && Z > -0.3) ? 3 : Z < 0 ? 2 : b > 0.72 ? 0 : 1;
-    const col = Math.min(7, Math.max(1, Math.round(b * 7)));
+    const col = glyphIndex(b);
     ctx.drawImage(A, col * cell, row * cell, cell, cell, sx - cell / 2, sy - cell / 2, cell, cell);
   }
   ctx.fillStyle = ctx.strokeStyle = c.eye; ctx.lineCap = ctx.lineJoin = 'round';
