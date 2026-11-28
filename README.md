@@ -35,7 +35,7 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): install a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.1.0
+npm install github:atem-lab/kit#v0.2.0
 ```
 
 ```js
@@ -47,19 +47,22 @@ import '@atem-lab/kit/fonts.css';
 **A static site** (atem-lab.com): a copy of a tagged version, served from the site itself, so the fonts and scripts come from its own origin.
 
 ```sh
-scripts/kit.sh v0.1.0        # in the site's repo: fetches the tag into /kit/
+scripts/kit.sh v0.2.0        # in the site's repo: fetches the tag into /kit/v0.2.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.2.0/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/src/backdrop.js';
+  import { backdrop } from '/kit/v0.2.0/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
+
+One folder per version: the modules import each other without a version, so a cached file of one version can never
+meet another version's.
 
 ## Changing it
 
 1. Change it here; look at it with `npm run demo` (the backdrop, the names and every icon).
 2. Raise `version` in `package.json` and tag it: `git tag v0.2.0 && git push --tags`.
-3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.2.0`, or `scripts/kit.sh v0.2.0`), and if the mark changed, run `npm run icons` and copy the files in.
+3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.2.0`, or `scripts/kit.sh v0.2.0` and the pages' paths), and if the mark changed, run `npm run icons` and copy the files in.
