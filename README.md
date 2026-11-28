@@ -30,30 +30,35 @@ b.setTint('#e8264f', 0.82);                          // lean toward a colour, ea
 b.setDim(0.5);                                       // how much shows, eased (set({ dim }) is at once)
 b.setMask('revealing', 0.4);                         // cell by cell
 b.frame(31);                                         // draw one frame at 31 s (with `paused: true`, nothing else)
-b.stop();
+b.stop();                                            // frees the GPU; the canvas may get a new backdrop
 ```
 
 | Option | | Default |
 |---|---|---|
 | `theme` | `'dark'`: glyphs lit on black; `'light'`: ink printed on paper | `'dark'` |
-| `background` | the page under it | dark `#000000`, light `#f3f3f3` |
-| `colors` | the ribbon the field's hue runs along, any number of colours (a loop) | cyan, blue, magenta, yellow |
+| `background` | the page under it, any CSS colour | dark `#000000`, light `#f3f3f3` |
+| `colors` | the ribbon the field's hue runs along, any CSS colours, as many as you like (a loop) | cyan, blue, magenta, yellow |
 | `density` | how much of the screen the forms cover, 0.5 sparse … 2 dense | 1 |
 | `ink` | how heavy the glyphs print | dark 1.4, light 1.55 |
 | `gain` · `saturation` | glyph brightness · 0 grey … 1 full colour | 1.4 · 1 |
-| `speed` · `scale` | how fast it flows (0 still) · how big the forms are | 1 · 1 |
-| `cell` | device px per glyph cell | 9 |
+| `speed` · `scale` | how fast it flows from now on (0 holds still where it is) · how big the forms are | 1 · 1 |
+| `cell` | canvas px per glyph cell (the canvas has 1–2 px per CSS px, by the screen) | 9 |
 | `calm` | the share of the top that fades out, so words above stay clear | 0.14 |
 | `dim` | how much shows, 0 … 1 | 1 |
 | `ramp` · `font` · `weight` | the glyphs, their face and weight | ` .·:-=+*#%@` · JetBrains Mono · dark 500, light 700 |
-| `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · draw only on `frame()` | 30 · its own · false |
+| `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · hold the last frame (`frame(t)` moves it; `set()` and resizes redraw it) | 30 · its own · false |
 | `field` | `false`: only empty cells (a mask still covers with them) | true |
 | `transparent` | a canvas that shows the page through where a mask leaves it open (set at creation) | false |
-| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)` | none |
+| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)`, with or without WebGL | none |
 
 A **mask** hides or shows it cell by cell, each cell at its own random moment: `setMask('covering', p)` covers as `p`
-goes 0 → 1, `'revealing'` uncovers, `'covered'` is all covered, `'off'` draws everything. With `transparent: true` an
-uncovered cell lets the page through: North Star's loading curtain is the backdrop dissolving into the page this way.
+goes 0 → 1, `'revealing'` uncovers, `'covered'` is all covered, `'off'` draws everything. An uncovered cell shows the
+background; with `transparent: true` it lets the page through: North Star's loading curtain is the backdrop
+dissolving into the page this way.
+
+It holds up when WebGL doesn't: without WebGL, or when its shaders can't compile, the canvas shows the background,
+`onFrame` still runs and `b.webgl` is false; a GPU context the browser takes away is rebuilt when it comes back; and
+after `stop()` the same canvas can take a new backdrop (React mounts twice in development).
 
 The field (`field.js`) is apart from the backdrop because it is drawn in more than one way: as glyphs here, as a
 colour wash inside the colour cursor (`mark.js`), and by any app that draws it its own way (`FIELD_GLSL` is the one source).
@@ -86,6 +91,7 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 - One colour per product, the one in `tokens.js`.
 - The colour cursor never blinks: the field is its motion.
 - Defaults work alone: `backdrop(canvas)` and `agent(canvas)` need nothing else.
+- Importing costs nothing: `mark.js` makes its WebGL context the first time a colour cursor is drawn.
 - Fonts load from the same origin as the page: no third party sees a visit.
 
 ## Using it
@@ -93,19 +99,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.0
+npm install github:atem-lab/kit#v0.5.1
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.0        # in the site's repo: fetches the tag into /kit/v0.5.0/
+scripts/kit.sh v0.5.1        # in the site's repo: fetches the tag into /kit/v0.5.1/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.1/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.0/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.1/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -116,17 +122,20 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.0 && git push origin main v0.5.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.1 && git push origin main v0.5.1`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
-3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.0`, or `scripts/kit.sh v0.5.0`
+3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.1`, or `scripts/kit.sh v0.5.1`
    and the pages' paths), and if the mark changed, copy in the new icons.
 
 ## Checks
 
-`npm run check` (and CI, on every push): every module loads in a browser; what each exports is what its `.d.ts`
-declares; the backdrop draws in both themes and with options of its own, and density does what it says; the agent
-draws in both themes; every product's favicon is right to the pixel; a still colour cursor holds still. The pictures
-go to `dist/check/` (CI keeps them as an artifact).
+`npm run check` (and CI, on every push): every module loads in a browser; each `.d.ts` declares the names its module
+exports (the names, not their types); the backdrop draws in both themes and with options of its own, moves, and
+density does what it says; it starts again on a canvas after `stop()`, redraws while paused, keeps its place when the
+speed changes, reads any CSS colour, survives a lost GPU context and works without WebGL; a mask shows the background
+or the page; the agent draws in both themes and in a box that isn't square; every product's favicon is right to the
+pixel; a still colour cursor holds still while a flowing one moves. The pictures go to `dist/check/` (CI keeps them as
+an artifact).
 
 ## Licence
 

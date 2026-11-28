@@ -2,14 +2,14 @@
 // A static server for the kit's folder, for demo.html: node scripts/serve.mjs [port]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, extname, resolve } from 'node:path';
+import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const port = +process.argv[2] || 5460;
 createServer(async (req, res) => {
   let path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
+  if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
   if (path.endsWith('/')) path = join(path, 'demo.html');
   let body;
   try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }

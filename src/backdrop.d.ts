@@ -5,9 +5,9 @@ export const THEMES: Record<Theme, { background: string; ink: number; weight: nu
 export type BackdropOptions = {
   /** dark: glyphs lit on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;
-  /** The page under it. Default: the theme's ('#000000' / '#f3f3f3'). */
+  /** The page under it, any CSS colour. Default: the theme's ('#000000' / '#f3f3f3'). */
   background?: string;
-  /** The ribbon the field's hue runs along, any number of colours (a loop). Default: STOPS. */
+  /** The ribbon the field's hue runs along, any CSS colours (a loop). Default: STOPS. */
   colors?: readonly string[];
   /** How much of the screen the forms cover: 0.5 sparse … 2 dense. Default 1. */
   density?: number;
@@ -21,7 +21,7 @@ export type BackdropOptions = {
   speed?: number;
   /** How big the forms are. Default 1. */
   scale?: number;
-  /** Device px per glyph cell. Default 9. */
+  /** Canvas px per glyph cell (the canvas has 1–2 px per CSS px). Default 9. */
   cell?: number;
   /** The share of the top that fades out (0: none). Default 0.14. */
   calm?: number;
@@ -37,13 +37,13 @@ export type BackdropOptions = {
   fps?: number;
   /** The time in seconds, to drive it from outside. Default: its own clock. */
   clock?: (() => number) | null;
-  /** true: draw only on frame(t) or set(). Default false. */
+  /** true: hold still at the last frame; frame(t) moves it, set() and resizes redraw it. Default false. */
   paused?: boolean;
   /** false: no field, only empty cells (a mask still covers with them). Default true. */
   field?: boolean;
   /** true: a canvas that shows the page through where a mask leaves it open. Set at creation. Default false. */
   transparent?: boolean;
-  /** Called every animation frame before drawing. */
+  /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
   onFrame?: ((backdrop: Backdrop, dt: number) => void) | null;
 };
 export type MaskMode = 'off' | 'covering' | 'revealing' | 'covered';
@@ -51,11 +51,15 @@ export const MASK_MODES: Record<MaskMode, number>;
 export const DEFAULTS: Required<Omit<BackdropOptions, 'background' | 'ink' | 'weight' | 'onFrame' | 'clock'>> & { clock: null; onFrame: null };
 export type Backdrop = {
   set(options: BackdropOptions): void;
-  setTint(hex: string | null, amount: number): void;
+  /** Lean the field to a colour, eased; amount 0..1, 1 when left out. null and 0 let go. */
+  setTint(color: string | null, amount?: number): void;
   setDim(value: number): void;
   setMask(mode: MaskMode, progress?: number): void;
   frame(t: number): void;
   readonly options: BackdropOptions;
+  /** Whether it draws with WebGL (false: the canvas shows the background). */
+  readonly webgl: boolean;
+  /** Stop drawing and free what it holds on the GPU; the canvas may get a new backdrop after. */
   stop(): void;
 };
 export function backdrop(canvas: HTMLCanvasElement, options?: BackdropOptions): Backdrop;

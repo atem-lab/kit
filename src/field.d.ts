@@ -10,7 +10,9 @@ export const STOPS_LINEAR: Float32Array;
 /** Any colours as the shader's six stops: a loop through them, in linear light. */
 export function stopsFrom(colors?: readonly string[]): Float32Array;
 export function lin(v: number): number;
-export function hexLin(hex: string): [number, number, number];
+/** Any CSS colour in linear light; null (with a warning) when it is not a colour. */
+export function hexLin(color: string): [number, number, number] | null;
 export function toSrgb(v: number): number;
 export function program(gl: WebGLRenderingContext, fs: string, vs?: string): { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
-export function quad(gl: WebGLRenderingContext): void;
+/** A full-screen quad in attribute 0; returns its buffer. */
+export function quad(gl: WebGLRenderingContext): WebGLBuffer | null;

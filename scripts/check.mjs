@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// The kit's checks: every module loads in a browser; what each exports is what its .d.ts declares; the backdrop draws
-// in both themes and with options of its own, and density does what it says; the agent draws in both themes; every
-// product's favicon is right to the pixel; a still colour cursor holds still. Pictures go to dist/check/ to look at.
+// The kit's checks (scripts/check.html, listed in the README): the modules load; each .d.ts declares the names its
+// module exports; the backdrop, the agent and the mark draw what they should and hold up. Pictures go to dist/check/.
 //   node scripts/check.mjs            (exit 1 on any failure)
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root, runPage } from './chrome.mjs';
 
-const { results, shots, exports } = await runPage('scripts/check.html', { budget: 15000 });
+const { results, shots, exports } = await runPage('scripts/check.html', { budget: 60000 });
 
 // The .d.ts files declare what the modules export (values only: consts, functions, re-exports).
 for (const [m, names] of Object.entries(exports)) {

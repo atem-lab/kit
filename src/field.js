@@ -1,7 +1,7 @@
 // The field: ATEM's flowing pattern, the one source for everything drawn from it. It is the *what* (at each point and
 // moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (backdrop.js), the
-// colour cursor fills a rectangle with its colours (mark.js), and an app may draw it its own way (North Star's three.js
-// pass includes FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
+// colour cursor fills a rectangle with its colours (mark.js), and an app may draw it its own way (a shader of its own
+// with FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
 //
 // Forms come in overlapping generations, about every 9 s: each is born, drifts with the flow, grows denser, then fades
 // while the next rises elsewhere. Its hue follows the flow's folds along a ribbon of colours; now and then a wave is
@@ -21,7 +21,9 @@ export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2
 // at five even steps in linear light. The default ribbon is STOPS itself.
 export function stopsFrom(colors = STOPS) {
   if (colors === STOPS) return STOPS_LINEAR;
-  const loop = [...colors, colors[0]].map(hexLin);
+  const loop = colors.map(hexLin).filter(Boolean);
+  if (!loop.length) return STOPS_LINEAR;
+  loop.push(loop[0]);
   const out = [];
   for (let i = 0; i < 6; i++) {
     const x = (i / 5) * (loop.length - 1), k = Math.min(loop.length - 2, Math.floor(x)), f = x - k;
@@ -95,7 +97,28 @@ void main() { vUv = (aPos * 0.5 + 0.5) * uUvScale; gl_Position = vec4(aPos, 0.0,
 
 // Colours in linear light, as the field mixes them (three.js's Color does the same).
 export const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-export const hexLin = (h) => [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+// Any CSS colour ('#2de2e6', '#fff', 'red', 'rgb(…)') in linear light, or null (with a warning) when it is not one.
+export function hexLin(c) {
+  const hex = cssHex(c);
+  if (!hex) { console.warn(`@atem-lab/kit: not a colour: ${c}`); return null; }
+  return [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+}
+let probe;
+function cssHex(c) {
+  if (typeof c !== 'string') return null;
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + [...c.slice(1)].map((x) => x + x).join('');
+  if (typeof document === 'undefined') return null;
+  // The browser reads any other colour: a 2D context gives it back as #rrggbb (or rgba() when not opaque).
+  probe ||= document.createElement('canvas').getContext('2d');
+  // An invalid colour leaves fillStyle as it was: one that gives two answers from two starts is not a colour.
+  probe.fillStyle = '#000000'; probe.fillStyle = c; const v = probe.fillStyle;
+  probe.fillStyle = '#ffffff'; probe.fillStyle = c;
+  if (probe.fillStyle !== v) return null;
+  if (v[0] === '#') return v;
+  const m = v.match(/\d+(\.\d+)?/g);
+  return m ? '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('') : null;
+}
 export const toSrgb = (v) => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
 export const STOPS_LINEAR = new Float32Array(STOPS.flatMap(hexLin));
 
@@ -106,12 +129,13 @@ export function program(gl, fs, vs = QUAD_VS) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'the shader did not compile (is the WebGL context lost?)');
     gl.attachShader(p, s);
+    gl.deleteShader(s); // freed with the program
   }
   gl.bindAttribLocation(p, 0, 'aPos');
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'the program did not link');
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
@@ -121,10 +145,12 @@ export function program(gl, fs, vs = QUAD_VS) {
   return { p, u };
 }
 
-// A full-screen quad in attribute 0.
+// A full-screen quad in attribute 0; returns its buffer.
 export function quad(gl) {
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  return buffer;
 }

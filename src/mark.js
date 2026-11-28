@@ -14,14 +14,18 @@ import { products, blinkOn } from './tokens.js';
 export { products, blinkOn };
 
 // ── The field on a 96×96 grid over 1.5 units, read back so any canvas can take a window of it. One per product, each
-// started at its own moment.
-const field = (() => {
+// started at its own moment. Made on first use, so importing the mark costs no WebGL context.
+let made = null;
+const field = () => (made ||= makeField());
+function makeField() {
   const GW = 96, GH = 96, SW = 36, SH = 72, FPS = 30, GAIN = 1.4;
   const api = { tick: 0, step: () => false, get: () => null };
   if (typeof document === 'undefined') return api;
   const cv = document.createElement('canvas'); cv.width = cv.height = 1;
   const gl = cv.getContext('webgl', { antialias: false });
   if (!gl) return api;
+  // A lost context reads back black: the next use starts afresh on a canvas of its own.
+  cv.addEventListener('webglcontextlost', () => { if (made === api) made = null; });
   let prog;
   try {
     prog = program(gl, `precision highp float;
@@ -105,7 +109,7 @@ void main() { gl_FragColor = vec4(flow((vUv - 0.5) * 1.5).rgb, 1.0); }`);
     return [Math.min(1, Math.max(0, r)), Math.min(1, Math.max(0, g)), Math.min(1, Math.max(0, b))];
   };
   return api;
-})();
+}
 
 function hsv(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -115,9 +119,9 @@ function hsv(r, g, b) {
 }
 
 /** Advance the flowing fields to now; call once per animation frame. True when they moved. */
-export const step = () => field.step();
+export const step = () => (made ? made.step() : false);
 /** Counts the fields' frames: redraw a flowing colour cursor when it changes. */
-export const tick = () => field.tick;
+export const tick = () => (made ? made.tick : 0);
 
 // A product's shades: the field's hue picks a place along the product's ramp (pale where the field is white).
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -138,12 +142,12 @@ let washCv, washCtx, washImg;
 export function wash(ctx, x, y, w, h, product = 'atem', still = false) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  const f = field.get(product, still);
+  const f = field().get(product, still);
   if (!f) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); ctx.restore(); return; }
   if (!washCv) { washCv = document.createElement('canvas'); washCv.width = 12; washCv.height = 24; washCtx = washCv.getContext('2d'); washImg = washCtx.createImageData(12, 24); }
   const ramp = RAMPS[product];
   for (let j = 0; j < 24; j++) for (let i = 0; i < 12; i++) {
-    let c = field.sample(f, (i + 0.5) / 12, (j + 0.5) / 24);
+    let c = field().sample(f, (i + 0.5) / 12, (j + 0.5) / 24);
     if (ramp) c = tone(ramp, c[0], c[1], c[2]);
     const q = (j * 12 + i) * 4;
     washImg.data[q] = c[0] * 255; washImg.data[q + 1] = c[1] * 255; washImg.data[q + 2] = c[2] * 255; washImg.data[q + 3] = 255;

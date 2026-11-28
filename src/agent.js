@@ -121,22 +121,32 @@ export function agent(canvas, options = {}) {
   let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
   const ctx = canvas.getContext('2d');
   const eased = { think: 0, talk: 0, eat: 0 };
-  let raf = 0, last = -1, stopped = false;
+  let raf = 0, last = -1, easedAt = 0, stopped = false;
   const start = performance.now();
-  if (document.fonts) document.fonts.load("700 33px 'JetBrains Mono'").then(resetAgentGlyphs);
+  if (document.fonts) document.fonts.load("700 33px 'JetBrains Mono'").then(() => { resetAgentGlyphs(); last = -1; }, () => {});
   function tick() {
     if (stopped) return;
-    const t = (performance.now() - start) / 1000, step = Math.floor(t * o.fps);
+    const fps = Number.isFinite(o.fps) ? Math.max(1, o.fps) : 30;
+    const t = (performance.now() - start) / 1000, step = Math.floor(t * fps);
     if (step !== last) {
       last = step;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const size = Math.max(1, Math.round(Math.min(canvas.clientWidth, canvas.clientHeight) * dpr));
-      if (canvas.width !== size || canvas.height !== size) { canvas.width = size; canvas.height = size; }
+      // The canvas fills its CSS box; the agent sits in the middle, as big as the box's shorter side.
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const size = Math.min(w, h);
+      // Moods ease by time (12 % a 30th of a second), whatever the fps.
+      const k = 1 - Math.pow(0.88, Math.min(1, t - easedAt) * 30);
+      easedAt = t;
       const goal = { think: o.mood === 'thinking' ? 1 : 0, talk: o.mood === 'talking' ? 1 : 0, eat: 0 };
-      for (const key in eased) eased[key] += (goal[key] - eased[key]) * 0.12;
+      for (const key in eased) eased[key] += (goal[key] - eased[key]) * k;
       // Left alone it glances around now and then.
       const look = o.look || [Math.sin(t * 0.7) * 0.12 * (1 - eased.think), Math.cos(t * 0.5) * 0.05];
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.translate(Math.round((w - size) / 2), Math.round((h - size) / 2));
       drawAgent(ctx, size, t, { theme: o.theme, colors: o.colors, think: eased.think, talk: eased.talk, eat: eased.eat, glad: o.mood === 'glad', look });
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     raf = requestAnimationFrame(tick);
   }

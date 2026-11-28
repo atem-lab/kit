@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { dirname, join, extname, resolve } from 'node:path';
+import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,7 +22,7 @@ export function findChrome() {
 export async function runPage(page, { budget = 8000 } = {}) {
   const server = createServer(async (req, res) => {
     const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
+    if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
     let body;
     try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(body);
@@ -30,13 +30,15 @@ export async function runPage(page, { budget = 8000 } = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/${page}`;
   // On Linux (CI) there is no GPU: WebGL runs on SwiftShader.
-  const linux = process.platform === 'linux' ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
+  // SWIFTSHADER=1 does the same anywhere, to see what CI will see.
+  const soft = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const linux = process.platform === 'linux' ? ['--no-sandbox', ...soft] : process.env.SWIFTSHADER ? soft : [];
   try {
     const dom = await new Promise((ok, fail) => execFile(findChrome(),
       ['--headless=new', ...linux, '--window-size=1200,900', `--virtual-time-budget=${budget}`, '--dump-dom', url],
       { maxBuffer: 64 * 1024 * 1024, timeout: 180000 }, (err, stdout) => (err ? fail(err) : ok(stdout))));
     const m = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/);
-    if (!m || m[1] === 'pending') throw new Error(`${page} did not finish.`);
+    if (!m || m[1].startsWith('pending')) throw new Error(`${page} did not finish (${m ? m[1] : 'no output'}).`);
     const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     return JSON.parse(unescape(m[1]));
   } finally {
