@@ -81,19 +81,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.3.0
+npm install github:atem-lab/kit#v0.3.1
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.3.0        # in the site's repo: fetches the tag into /kit/v0.3.0/
+scripts/kit.sh v0.3.1        # in the site's repo: fetches the tag into /kit/v0.3.1/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.3.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.3.1/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.3.0/src/backdrop.js';
+  import { backdrop } from '/kit/v0.3.1/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
