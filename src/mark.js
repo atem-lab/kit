@@ -170,7 +170,12 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   ctx.fillStyle = '#000';
   if (mode === 'fav') { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0, 16, 16, 3.5) : ctx.rect(0, 0, 16, 16); ctx.fill(); }
   else ctx.fillRect(0, 0, B, B);
-  const [x, y, w, h] = mode === 'fav' ? [5, 2, 6, 12] : [39, 28, 22, 44];
+  let [x, y, w, h] = mode === 'fav' ? [5, 2, 6, 12] : [39, 28, 22, 44];
+  if (mode !== 'fav') {
+    // On whole device pixels, so its edges stay sharp at any size (180, 192, 512 …); on the fav grid they already are.
+    const x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
+    [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
+  }
   if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
   else if (on) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); }
   ctx.restore();
@@ -180,7 +185,12 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
 // 0.52 × 1.04 em of the mono size m, on the baseline.
 const productFont = (p, m) => (products[p].face === 'major' ? `400 ${0.9 * m}px "Major Mono Display"` : `400 ${m}px "JetBrains Mono"`);
 const productSpacing = (p, m) => (products[p].face === 'major' ? '0px' : `${-0.045 * m}px`);
+// Measured in the context's own state, put back after (its font and spacing stay the caller's).
 function layout(ctx, m, product) {
+  ctx.save();
+  try { return measure(ctx, m, product); } finally { ctx.restore(); }
+}
+function measure(ctx, m, product) {
   ctx.font = `400 ${0.82 * m}px Michroma`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${-0.04 * 0.82 * m}px`;
   const atemW = ctx.measureText('atem').width;

@@ -8,6 +8,8 @@ import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// The request's path, or one with a NUL for one that doesn't decode (%zz): answered 403 as outside the folder.
+const decoded = (url) => { try { return decodeURIComponent(new URL(url, 'http://x').pathname); } catch { return '\0'; } };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 export function findChrome() {
@@ -21,8 +23,8 @@ export function findChrome() {
 
 export async function runPage(page, { budget = 8000 } = {}) {
   const server = createServer(async (req, res) => {
-    const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    const path = join(root, decoded(req.url));
+    if (path.includes('\0') || (path !== root && !path.startsWith(root + sep))) { res.writeHead(403).end(); return; }
     let body;
     try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(body);

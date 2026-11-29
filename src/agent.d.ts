@@ -23,5 +23,5 @@ export type AgentState = {
 export function drawAgent(ctx: CanvasRenderingContext2D, size: number, t: number, state?: AgentState): void;
 export function resetAgentGlyphs(): void;
 export type AgentMood = 'idle' | 'thinking' | 'talking' | 'glad';
-export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null }): void; stop(): void };
+export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number }): void; stop(): void };
 export function agent(canvas: HTMLCanvasElement, options?: { theme?: AgentTheme; colors?: Partial<AgentColors>; fps?: number; mood?: AgentMood }): Agent;

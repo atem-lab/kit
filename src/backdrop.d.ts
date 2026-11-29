@@ -41,7 +41,7 @@ export type BackdropOptions = {
   paused?: boolean;
   /** false: no field, only empty cells (a mask still covers with them). Default true. */
   field?: boolean;
-  /** true: a canvas that shows the page through where a mask leaves it open. Set at creation. Default false. */
+  /** true: a canvas that shows the page through where a mask leaves it open. Set at creation (a canvas that had an opaque backdrop stays opaque). Default false. */
   transparent?: boolean;
   /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
   onFrame?: ((backdrop: Backdrop, dt: number) => void) | null;

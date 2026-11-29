@@ -8,25 +8,30 @@
 // white.
 //
 // FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how heavy a glyph to print). It needs these
-// uniforms declared by the shader that includes it: float uTime; vec3 uStops[6]; vec3 uTint; float uTintMix.
-// Optional: `#define FIELD_DENSITY <float expr>` before it widens (>1) or narrows (<1) the forms; 1 (the default) is
-// exactly the original field.
+// uniforms declared by the shader that includes it: float uTime; vec3 uStops[FIELD_STOPS]; vec3 uTint; float uTintMix.
+// Optional, #defined before it: FIELD_DENSITY <float expr> widens (>1) or narrows (<1) the forms, 1 (the default) is
+// exactly the original field; FIELD_STOPS <int> is the size of uStops (6), FIELD_STOP_COUNT <float expr> how many of
+// them the ribbon runs through (all). Its own names start with field / FIELD_, so they don't meet a shader's own.
 
 // The glyphs the backdrop prints, lightest to heaviest by the field's ink.
 export const RAMP = ' .·:-=+*#%@';
 
 export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta → yellow → cyan
 
-// Any list of colours (at least one) as the shader's six stops: a closed loop through them, back to the first, sampled
-// at five even steps in linear light. The default ribbon is STOPS itself.
+// The most stops the backdrop's shader takes (FIELD_STOPS there).
+export const MAX_STOPS = 16;
+// Any list of colours (at least one) as the shader's stops, in linear light: a closed loop through every one of them and
+// back to the first, so each colour shows as itself. More than MAX_STOPS - 1 colours are sampled along the loop at
+// MAX_STOPS even steps. The default ribbon is STOPS itself (six stops). The count is `length / 3`.
 export function stopsFrom(colors = STOPS) {
   if (colors === STOPS) return STOPS_LINEAR;
-  const loop = colors.map(hexLin).filter(Boolean);
+  const loop = [...colors].map(hexLin).filter(Boolean);
   if (!loop.length) return STOPS_LINEAR;
   loop.push(loop[0]);
+  if (loop.length <= MAX_STOPS) return new Float32Array(loop.flat());
   const out = [];
-  for (let i = 0; i < 6; i++) {
-    const x = (i / 5) * (loop.length - 1), k = Math.min(loop.length - 2, Math.floor(x)), f = x - k;
+  for (let i = 0; i < MAX_STOPS; i++) {
+    const x = (i / (MAX_STOPS - 1)) * (loop.length - 1), k = Math.min(loop.length - 2, Math.floor(x)), f = x - k;
     for (let c = 0; c < 3; c++) out.push(loop[k][c] + (loop[k + 1][c] - loop[k][c]) * f);
   }
   return new Float32Array(out);
@@ -36,54 +41,67 @@ export const FIELD_GLSL = `
 #ifndef FIELD_DENSITY
 #define FIELD_DENSITY 1.0
 #endif
-const float PI = 3.14159265;
-const float LIFE = 9.0;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
+#ifndef FIELD_STOPS
+#define FIELD_STOPS 6
+#endif
+#ifndef FIELD_STOP_COUNT
+#define FIELD_STOP_COUNT float(FIELD_STOPS)
+#endif
+const float FIELD_PI = 3.14159265;
+const float FIELD_LIFE = 9.0;
+// A float only holds about seven digits: past some thousands, sin() in the hash and fract() in the noise lose the
+// pattern, and the field went blank after an hour or two. The noise's lattice repeats every 32768 cells and the
+// generations' places every 32 generations (4.8 min), so neither grows; before that, every value is as it was.
+float fieldHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 fieldWrap(vec2 i) { return i - 32768.0 * floor((i + 16384.0) / 32768.0); }
+float fieldNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  vec2 a = fieldWrap(i), b = fieldWrap(i + 1.0);
+  return mix(mix(fieldHash(a), fieldHash(vec2(b.x, a.y)), u.x), mix(fieldHash(vec2(a.x, b.y)), fieldHash(b), u.x), u.y);
 }
-const mat2 ROT = mat2(0.8, -0.6, 0.6, 0.8);
-float fbm(vec2 p) {
+const mat2 FIELD_ROT = mat2(0.8, -0.6, 0.6, 0.8);
+float fieldFbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise(p); p = ROT * p * 2.03; a *= 0.5; }
+  for (int i = 0; i < 4; i++) { v += a * fieldNoise(p); p = FIELD_ROT * p * 2.03; a *= 0.5; }
   return v;
 }
-float generation(vec2 p, vec2 r, float seed, float age) {
-  vec2 dir = normalize(vec2(hash(vec2(seed, 1.3)) - 0.5, hash(vec2(seed, 7.9)) - 0.5) + 1e-3);
+float fieldGeneration(vec2 p, vec2 r, float seed, float age) {
+  seed = mod(seed, 32.0);
+  vec2 dir = normalize(vec2(fieldHash(vec2(seed, 1.3)) - 0.5, fieldHash(vec2(seed, 7.9)) - 0.5) + 1e-3);
   vec2 off = vec2(seed * 17.31, seed * 9.17) + dir * age * 0.35;
-  vec2 w = ROT * p + (r - 0.5) * 1.8 + off;
-  float strands = fbm(vec2(w.x * 0.7 + age * 0.4, w.y * 8.0));
+  vec2 w = FIELD_ROT * p + (r - 0.5) * 1.8 + off;
+  float strands = fieldFbm(vec2(w.x * 0.7 + age * 0.4, w.y * 8.0));
   float spread = (FIELD_DENSITY - 1.0) * 0.12;
-  float body = smoothstep(0.4 - spread, 0.7 - spread, fbm(w * vec2(0.6, 1.8) + 2.0 * r));
+  float body = smoothstep(0.4 - spread, 0.7 - spread, fieldFbm(w * vec2(0.6, 1.8) + 2.0 * r));
   float shape = smoothstep(0.38 - spread, 0.78 - spread, strands) * body;
   float env = smoothstep(0.0, 0.55, age) * (1.0 - smoothstep(1.25, 2.0, age));
-  float swell = 0.55 + 0.75 * sin(PI * clamp(age / 2.0, 0.0, 1.0));
+  float swell = 0.55 + 0.75 * sin(FIELD_PI * clamp(age / 2.0, 0.0, 1.0));
   return shape * env * swell;
 }
-vec3 ribbon(float x) {
-  x = fract(x) * 5.0;
+// The ribbon: FIELD_STOP_COUNT stops (the first FIELD_STOP_COUNT of uStops), the last back at the first.
+vec3 fieldRibbon(float x) {
+  x = fract(x) * (FIELD_STOP_COUNT - 1.0);
   float k = floor(x), f = x - k;
-  vec3 a = k < 0.5 ? uStops[0] : k < 1.5 ? uStops[1] : k < 2.5 ? uStops[2] : k < 3.5 ? uStops[3] : uStops[4];
-  vec3 b = k < 0.5 ? uStops[1] : k < 1.5 ? uStops[2] : k < 2.5 ? uStops[3] : k < 3.5 ? uStops[4] : uStops[5];
+  vec3 a = uStops[0], b = uStops[1];
+  for (int i = 1; i < FIELD_STOPS - 1; i++) if (float(i) <= k) { a = uStops[i]; b = uStops[i + 1]; }
   return mix(a, b, f);
 }
 vec4 flow(vec2 p) {
   float t = uTime * 0.09;
-  vec2 q = vec2(fbm(p * 1.2 + vec2(0.0, t)), fbm(p * 1.2 + vec2(5.2, -t * 0.8)));
-  vec2 r = vec2(fbm(p * 1.1 + 3.0 * q + vec2(1.7 + t * 0.6, 9.2)), fbm(p * 1.1 + 3.0 * q + vec2(8.3, 2.8 - t * 0.5)));
-  float gen = uTime / LIFE;
+  vec2 q = vec2(fieldFbm(p * 1.2 + vec2(0.0, t)), fieldFbm(p * 1.2 + vec2(5.2, -t * 0.8)));
+  vec2 r = vec2(fieldFbm(p * 1.1 + 3.0 * q + vec2(1.7 + t * 0.6, 9.2)), fieldFbm(p * 1.1 + 3.0 * q + vec2(8.3, 2.8 - t * 0.5)));
+  float gen = uTime / FIELD_LIFE;
   float g = floor(gen);
   float ph = fract(gen);
-  float older = generation(p, r, g, ph + 1.0);
-  float younger = generation(p, r, g + 1.0, ph);
+  float older = fieldGeneration(p, r, g, ph + 1.0);
+  float younger = fieldGeneration(p, r, g + 1.0, ph);
   float lum = clamp(max(older, younger), 0.0, 1.0);
-  vec3 hue = ribbon(0.18 + q.x * 1.1 + r.y * 0.9 + lum * 0.35 - t * 0.25);
-  float whiteOlder = step(hash(vec2(g, 3.7)), 0.3) * step(2.0, g);
-  float whiteYounger = step(hash(vec2(g + 1.0, 3.7)), 0.3) * step(2.0, g + 1.0);
+  vec3 hue = fieldRibbon(0.18 + q.x * 1.1 + r.y * 0.9 + lum * 0.35 - t * 0.25);
+  float whiteOlder = step(fieldHash(vec2(mod(g, 32.0), 3.7)), 0.3) * step(2.0, g);
+  float whiteYounger = step(fieldHash(vec2(mod(g + 1.0, 32.0), 3.7)), 0.3) * step(2.0, g + 1.0);
   float white = (whiteOlder * older + whiteYounger * younger) / (older + younger + 1e-4);
-  white = max(white, smoothstep(0.7, 0.78, fbm(p * 1.6 + r * 2.0 + vec2(7.0, 3.0) + t * 0.3)));
+  white = max(white, smoothstep(0.7, 0.78, fieldFbm(p * 1.6 + r * 2.0 + vec2(7.0, 3.0) + t * 0.3)));
   hue = mix(hue, vec3(1.0), white);
   hue = mix(hue, uTint, uTintMix);
   return vec4(hue * (0.6 + 0.4 * lum), lum * mix(1.0, 0.8, white));
@@ -97,27 +115,31 @@ void main() { vUv = (aPos * 0.5 + 0.5) * uUvScale; gl_Position = vec4(aPos, 0.0,
 
 // Colours in linear light, as the field mixes them (three.js's Color does the same).
 export const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-// Any CSS colour ('#2de2e6', '#fff', 'red', 'rgb(…)') in linear light, or null (with a warning) when it is not one.
+// Any CSS colour ('#2de2e6', '#fff', 'red', 'rgb(…)', 'oklch(…)', …) in linear light, or null (with a warning) when it
+// is not one.
 export function hexLin(c) {
-  const hex = cssHex(c);
-  if (!hex) { console.warn(`@atem-lab/kit: not a colour: ${c}`); return null; }
-  return [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const v = srgb8(c);
+  if (!v) { console.warn(`@atem-lab/kit: not a colour: ${c}`); return null; }
+  return v.map((x) => lin(x / 255));
 }
 let probe;
-function cssHex(c) {
+// The colour as sRGB bytes. Hex is read as it is; anything else the browser paints on one pixel and gives back (a colour
+// outside sRGB comes back clipped to it, its alpha dropped).
+function srgb8(c) {
   if (typeof c !== 'string') return null;
-  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
-  if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + [...c.slice(1)].map((x) => x + x).join('');
+  c = c.trim();
+  if (/^#[0-9a-f]{3}$/i.test(c)) c = '#' + [...c.slice(1)].map((x) => x + x).join('');
+  if (/^#[0-9a-f]{6}$/i.test(c)) return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   if (typeof document === 'undefined') return null;
-  // The browser reads any other colour: a 2D context gives it back as #rrggbb (or rgba() when not opaque).
-  probe ||= document.createElement('canvas').getContext('2d');
-  // An invalid colour leaves fillStyle as it was: one that gives two answers from two starts is not a colour.
-  probe.fillStyle = '#000000'; probe.fillStyle = c; const v = probe.fillStyle;
-  probe.fillStyle = '#ffffff'; probe.fillStyle = c;
-  if (probe.fillStyle !== v) return null;
-  if (v[0] === '#') return v;
-  const m = v.match(/\d+(\.\d+)?/g);
-  return m ? '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('') : null;
+  if (typeof CSS !== 'undefined' && CSS.supports && !CSS.supports('color', c)) return null;
+  probe ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  if (!probe) return null;
+  // An invalid colour leaves fillStyle as it was: one that paints two ways from two starts is not a colour.
+  const paint = (start) => { probe.clearRect(0, 0, 1, 1); probe.fillStyle = start; probe.fillStyle = c; probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data]; };
+  const a = paint('#000000'), b = paint('#ffffff');
+  if (a.some((x, i) => x !== b[i])) return null;
+  if (!a[3]) return [0, 0, 0];
+  return a.slice(0, 3);
 }
 export const toSrgb = (v) => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
 export const STOPS_LINEAR = new Float32Array(STOPS.flatMap(hexLin));

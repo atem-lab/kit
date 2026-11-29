@@ -4,15 +4,15 @@
 
    <a class="name" href="/"><span class="lab">atem</span><span class="slash"></span></a>
    <a class="name" data-of="ns" href="/"><span class="lab">atem</span><span class="slash"></span><span class="of">North Star</span></a> */
-.name { display: inline-flex; align-items: baseline; font: 500 clamp(24px, 2.37vw, 45px)/1 'JetBrains Mono', ui-monospace, monospace; color: #fff; text-decoration: none; white-space: nowrap; }
+.name { display: inline-flex; align-items: baseline; font: 500 clamp(24px, 2.37vw, 45px)/1 'JetBrains Mono', ui-monospace, monospace; color: var(--atem-white, #fff); text-decoration: none; white-space: nowrap; }
 .name .lab { font: 400 0.82em/1.22 'Michroma', sans-serif; letter-spacing: -0.04em; }
 .name .slash { position: relative; width: 0.56em; height: 0; }
 .name .slash::before { content: ''; position: absolute; left: calc(50% - 0.05em); top: -0.893em; width: 0.1em; height: 1.045em; background: currentColor; transform: rotate(16deg); }
 .name:not([data-of]) .slash { display: none; }
-.name[data-of] .lab { color: #8a8a8a; transition: color 120ms; }
-.name[data-of]:hover .lab { color: #fff; }
-.name[data-of=ns] { --tone: #2de2e6; }
-.name[data-of=g] { --tone: #e8264f; }
+.name[data-of] .lab { color: var(--atem-dim, #8a8a8a); transition: color 120ms; }
+.name[data-of]:hover .lab { color: var(--atem-white, #fff); }
+.name[data-of=ns] { --tone: var(--atem-cyan, #2de2e6); }
+.name[data-of=g] { --tone: var(--atem-orrery, #e8264f); }
 .name[data-of] .slash, .name[data-of] .of { color: var(--tone); }
 .name[data-of=ns] .of { font: 400 1em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
 .name[data-of=g] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }

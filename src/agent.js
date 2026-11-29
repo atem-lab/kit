@@ -115,7 +115,7 @@ export function drawAgent(ctx, size, t, state = {}) {
 
 /**
  * A living agent in a canvas (sized by CSS). options: theme, colors, fps (30).
- * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look }) changes it; moods ease in.
+ * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look, fps }) changes it; moods ease in.
  */
 export function agent(canvas, options = {}) {
   let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
@@ -152,7 +152,7 @@ export function agent(canvas, options = {}) {
   }
   raf = requestAnimationFrame(tick);
   return {
-    set(next) { o = { ...o, ...next }; },
+    set(next) { for (const k in next || {}) if (next[k] !== undefined) o[k] = next[k]; },
     stop() { stopped = true; cancelAnimationFrame(raf); },
   };
 }

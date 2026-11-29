@@ -13,7 +13,7 @@
 // Options (all optional):
 //   theme       'dark' | 'light'                 dark: glyphs lit on black; light: ink printed on paper      'dark'
 //   background  the page under it                                                     dark '#000000', light '#f3f3f3'
-//   colors      the ribbon the field's hue runs along, any CSS colours (a loop)      STOPS (cyan, blue, magenta, yellow)
+//   colors      the ribbon the field's hue runs along, any CSS colours, each a stop (a loop)        STOPS (cyan, blue, …)
 //   density     how much of the screen the forms cover (0.5 sparse … 2 dense)                                    1
 //   ink         how heavy the glyphs print                                                     dark 1.4, light 1.55
 //   gain        brightness of the glyphs                                                                        1.4
@@ -39,9 +39,10 @@
 // the cell shows the background.
 //
 // It survives what WebGL can do to it: without WebGL, or if its shaders fail, the canvas shows the background and
-// onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; and a canvas
-// may get a new backdrop after stop() (React mounts twice in development).
-import { FIELD_GLSL, RAMP, STOPS, STOPS_LINEAR, hexLin, program, quad, stopsFrom } from './field.js';
+// onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
+// get a new backdrop after stop() (React mounts twice in development); and a canvas stopped out of the page lets go of
+// its context. An option set to undefined is its default.
+import { FIELD_GLSL, MAX_STOPS, RAMP, STOPS, STOPS_LINEAR, hexLin, program, quad, stopsFrom } from './field.js';
 
 export { RAMP };
 export const CELL = 9;
@@ -61,7 +62,8 @@ precision highp float;
 varying vec2 vUv;
 uniform float uTime;
 uniform vec2 uAspect;
-uniform vec3 uStops[6];
+uniform vec3 uStops[${MAX_STOPS}];
+uniform float uStopCount;
 uniform float uInk;
 uniform vec3 uTint;
 uniform float uTintMix;
@@ -69,6 +71,8 @@ uniform float uDensity;
 uniform float uScale;
 uniform float uCalm;
 #define FIELD_DENSITY uDensity
+#define FIELD_STOPS ${MAX_STOPS}
+#define FIELD_STOP_COUNT uStopCount
 ${FIELD_GLSL}
 void main() {
   vec2 p = (vUv - 0.5) * uAspect / uScale;
@@ -136,14 +140,25 @@ void main() {
   gl_FragColor = vec4(toSrgb(col), alpha);
 }`;
 
+// Which backdrop each canvas has; the canvases whose GPU context the kit let go of (to take it back), and whether that
+// context had alpha; the canvas backgrounds the kit set (so a backdrop after stop() keeps them up to date).
+const owners = new WeakMap(), released = new WeakMap(), painted = new WeakMap();
+
 export function backdrop(canvas, options = {}) {
-  const transparent = !!options.transparent;
+  options = options || {};
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background), weight = theme.weight;
   let dirty = true, stopped = false, gpu = null;
-  // The canvas's own background shows where nothing is drawn: without WebGL, or before the first frame. Only one this
-  // sets is kept up to date; a page's own is left alone.
-  const ownBackground = !transparent && !canvas.style.background;
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: transparent, premultipliedAlpha: true, powerPreference: 'low-power' });
+  const gone = released.get(canvas);
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, powerPreference: 'low-power' });
+  // A canvas keeps the context it was first given: one made without alpha can't show the page through.
+  const alpha = gone ? gone.alpha : gl ? !!(gl.getContextAttributes() || { alpha: true }).alpha : true;
+  const transparent = !!options.transparent && alpha;
+  if (options.transparent && !alpha) console.warn('@atem-lab/kit: this canvas had a backdrop without `transparent` before; it stays opaque.');
+  // The canvas's own background shows where nothing is drawn: without WebGL, or before the first frame. Only one the kit
+  // set is kept up to date; a page's own is left alone.
+  const bgNow = canvas.style.background, mine = !!bgNow && bgNow === painted.get(canvas);
+  if (transparent && mine) { canvas.style.background = ''; painted.delete(canvas); }
+  const ownBackground = !transparent && (!bgNow || mine);
 
   // Glyph atlas: white glyphs on black, one 64 px square each, drawn on a 2D canvas and uploaded.
   const atlasCanvas = document.createElement('canvas');
@@ -205,22 +220,32 @@ export function backdrop(canvas, options = {}) {
   const restored = () => { if (!stopped) build(); };
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
+  // A context the kit let go of comes back (its webglcontextrestored builds everything again).
+  if (gone) { released.delete(canvas); if (gl && gl.isContextLost()) gone.ext.restoreContext(); }
 
   const num = (v, min, fallback) => (Number.isFinite(v) ? Math.max(min, v) : fallback);
   function apply(next, first = false) {
-    // Nothing new (a caller may set the same values every frame): nothing to redraw.
-    if (!first && Object.keys(next).every((k) => next[k] === o[k])) return;
+    // An option set to undefined is its default.
+    next = { ...next };
+    for (const k in next) if (next[k] === undefined && k in DEFAULTS) next[k] = DEFAULTS[k];
+    // Nothing new (a caller may set the same values every frame): nothing to redraw. A dim eased by setDim isn't there yet.
+    const unchanged = (k) => next[k] === o[k] && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
+    if (!first && Object.keys(next).every(unchanged)) return;
     const before = o;
     o = { ...o, ...next };
-    for (const [k, min] of [['fps', 1], ['scale', 0.01], ['cell', 2], ['speed', 0], ['density', 0], ['dim', 0]]) o[k] = num(o[k], min, DEFAULTS[k]);
+    for (const [k, min] of [['fps', 1], ['scale', 0.01], ['cell', 2], ['speed', 0], ['density', 0], ['dim', 0], ['gain', 0], ['saturation', 0], ['calm', 0]]) o[k] = num(o[k], min, DEFAULTS[k]);
+    if (o.ink != null && !Number.isFinite(o.ink)) o.ink = undefined;
+    if (o.weight != null && !Number.isFinite(o.weight)) o.weight = undefined;
     if (typeof o.ramp !== 'string' || !o.ramp.length) o.ramp = RAMP;
+    if (typeof o.font !== 'string' || !o.font) o.font = DEFAULTS.font;
     theme = THEMES[o.theme] || THEMES.dark;
-    // A background given stays; without one, the theme's. A colour that isn't one keeps what was there.
+    // A background given stays; without one, the theme's. One that isn't a colour is the theme's too (with a warning).
     if (first || 'background' in next || 'theme' in next) {
-      paper = (o.background && hexLin(o.background)) || hexLin(theme.background);
-      if (ownBackground) canvas.style.background = o.background || theme.background;
+      const bg = o.background && hexLin(o.background) ? o.background : theme.background;
+      paper = hexLin(bg);
+      if (ownBackground) { canvas.style.background = bg; painted.set(canvas, canvas.style.background); }
     }
-    if (first || 'colors' in next) stops = stopsFrom(o.colors && o.colors.length ? o.colors : STOPS);
+    if (first || 'colors' in next) stops = stopsFrom(Array.isArray(o.colors) && o.colors.length ? o.colors : STOPS);
     const w = o.weight || theme.weight;
     if (first || w !== weight || o.ramp !== before.ramp || o.font !== before.font) {
       const face = first || w !== weight || o.font !== before.font;
@@ -272,6 +297,7 @@ export function backdrop(canvas, options = {}) {
     gl.uniform1f(field.u.uTime, t);
     gl.uniform2f(field.u.uAspect, w / h, 1);
     gl.uniform3fv(field.u.uStops, stops);
+    gl.uniform1f(field.u.uStopCount, stops.length / 3);
     gl.uniform1f(field.u.uInk, o.ink ?? theme.ink);
     gl.uniform3fv(field.u.uTint, tint.rgb);
     gl.uniform1f(field.u.uTintMix, tint.mix);
@@ -334,11 +360,13 @@ export function backdrop(canvas, options = {}) {
     resize();
     const at = performance.now(), dt = at - frameAt;
     frameAt = at;
-    if (o.onFrame) o.onFrame(api, dt);
+    // A hook that throws doesn't stop the backdrop: its error is reported, and the next frame comes.
+    if (typeof o.onFrame === 'function') try { o.onFrame(api, dt); } catch (e) { setTimeout(() => { throw e; }); }
     if (stopped) return;
     ease(at);
     if (!o.paused) flowed += (dt / 1000) * o.speed;
-    const t = o.paused ? last : o.clock ? o.clock() : Math.floor(flowed * o.fps) / o.fps;
+    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
+    const t = o.paused ? last : Number.isFinite(outside) ? outside : Math.floor(flowed * o.fps) / o.fps;
     if (t !== last || dirty) { last = t; dirty = false; render(t); }
     raf = requestAnimationFrame(tick);
   }
@@ -354,12 +382,13 @@ export function backdrop(canvas, options = {}) {
       tint.target = Number.isFinite(amount) ? amount : to ? 1 : 0;
     },
     /** How much shows, eased: 0 none, 1 all. */
-    setDim(value) { if (Number.isFinite(value)) { dim.target = value; o.dim = value; } },
+    setDim(value) { if (Number.isFinite(value)) { value = Math.max(0, value); dim.target = value; o.dim = value; } },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
-    frame(t) { resize(); last = t; dirty = false; render(t); },
+    frame(t) { if (!Number.isFinite(t)) return; resize(); last = t; dirty = false; render(t); },
     /** Hide or show it cell by cell: 'off' | 'covering' | 'revealing' | 'covered', progress 0..1. */
     setMask(mode, progress = 0) {
       const m = MASK_MODES[mode] ?? 0;
+      progress = Number.isFinite(progress) ? progress : 0;
       if (m !== mask.mode || progress !== mask.progress) { mask.mode = m; mask.progress = progress; dirty = true; }
     },
     get options() { return { ...o }; },
@@ -373,7 +402,21 @@ export function backdrop(canvas, options = {}) {
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       free();
+      if (owners.get(canvas) === api) owners.delete(canvas);
+      // A canvas taken out of the page keeps its GPU context until it is collected, and a browser keeps only so many
+      // (16 in Chrome) before it takes the oldest, maybe the one still on screen. So a canvas no longer in the page lets
+      // go of its context now, unless a new backdrop took it meanwhile (React's development remount keeps it in the page).
+      const release = () => {
+        if (canvas.isConnected || owners.has(canvas) || released.has(canvas) || !gl || gl.isContextLost()) return;
+        const ext = gl.getExtension('WEBGL_lose_context');
+        if (!ext) return;
+        canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { once: true }); // so it can come back
+        released.set(canvas, { ext, alpha });
+        ext.loseContext();
+      };
+      if (canvas.isConnected) setTimeout(release, 0); else release();
     },
   };
+  owners.set(canvas, api);
   return api;
 }

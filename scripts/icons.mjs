@@ -11,6 +11,7 @@ import { root, runPage } from './chrome.mjs';
 
 const out = resolve(process.argv[2] || join(root, 'dist/icons'));
 const files = await runPage('scripts/icons.html');
+if (files.error) { console.error(`icons: ${files.error}`); process.exit(1); }
 
 for (const [name, b64] of Object.entries(files)) {
   const p = join(out, name);

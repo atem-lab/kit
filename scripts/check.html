@@ -42,6 +42,9 @@ const away = (data, [r, g, b], by = 24) => {
   return n / (data.length / 4);
 };
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+// Glyphs on at least this share of a picture: the field covers about 2 % of these frames (a sparse one less), on a GPU
+// and on SwiftShader; a field gone blank covers none.
+const MIN = 0.002;
 
 // The backdrop: a frame in each theme and with options of its own; glyphs drawn, the background around them.
 async function backdropShot(name, options, t = 31) {
@@ -59,7 +62,7 @@ for (const [name, options] of [['dark', {}], ['light', { theme: 'light' }], ['cu
     const { data, bg } = await backdropShot(name, options);
     const share = away(data, bg);
     // Some glyphs, and the background round them (how many depends on the GPU: fewer on CI's software renderer).
-    return share > 0.0005 && share < 0.9 ? true : `glyphs on ${(share * 100).toFixed(2)}% of the picture`;
+    return share > MIN && share < 0.9 ? true : `glyphs on ${(share * 100).toFixed(2)}% of the picture`;
   });
 }
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -84,7 +87,7 @@ await check('backdrop: a canvas starts again after stop()', async () => {
   b.frame(31);
   const share = lit(read(cv).data, [0, 0, 0]), webgl = b.webgl;
   b.stop(); cv.remove();
-  return webgl && share > 0.0005 ? true : `webgl ${webgl}, glyphs on ${share}`;
+  return webgl && share > MIN ? true : `webgl ${webgl}, glyphs on ${share}`;
 });
 await check('backdrop: paused redraws on set() and on resize', async () => {
   const cv = fresh();
@@ -98,7 +101,7 @@ await check('backdrop: paused redraws on set() and on resize', async () => {
   const width = cv.width;
   b.stop(); cv.remove();
   if (Math.abs(corner[0] - 243) > 2) return `the corner is ${corner} after set({ theme: 'light' })`;
-  return width === 330 && after > 0.0005 ? true : `after a resize to ${width}: glyphs on ${after}`;
+  return width === 330 && after > MIN ? true : `after a resize to ${width}: glyphs on ${after}`;
 });
 await check('backdrop: a new speed goes on from where it is', async () => {
   const cv = fresh();
@@ -127,7 +130,7 @@ await check('backdrop: setTint without an amount', async () => {
   b.setTint('#e8264f'); await frames(50);
   const share = lit(await redrawn(b, cv), [0, 0, 0]);
   b.stop(); cv.remove();
-  return share > 0.0005 ? true : `glyphs on ${share} after setTint(colour)`;
+  return share > MIN ? true : `glyphs on ${share} after setTint(colour)`;
 });
 await check('backdrop: an open cell shows the background (not transparent)', async () => {
   const cv = fresh();
@@ -143,13 +146,13 @@ await check('backdrop: a lost GPU context comes back', async () => {
   const b = backdrop(cv, {});
   await frames();
   const ext = cv.getContext('webgl').getExtension('WEBGL_lose_context');
-  if (!ext) return true; // nothing to test with
+  if (!ext) return 'no WEBGL_lose_context to test with';
   ext.loseContext(); await frames(2);
   const gone = b.webgl;
   ext.restoreContext(); await sleep(50); await frames(3);
   const share = lit(await redrawn(b, cv), [0, 0, 0]), back = b.webgl;
   b.stop(); cv.remove();
-  return !gone && back && share > 0.0005 ? true : `lost: webgl ${gone}; back: webgl ${back}, glyphs on ${share}`;
+  return !gone && back && share > MIN ? true : `lost: webgl ${gone}; back: webgl ${back}, glyphs on ${share}`;
 });
 await check('backdrop: without WebGL, the background and onFrame', async () => {
   const cv = fresh(); cv.getContext('2d'); // a canvas that can't have WebGL any more
@@ -219,12 +222,16 @@ for (const product of Object.keys(mark.products)) {
     mark.icon(cv.getContext('2d'), 16, { product });
     const d = cv.getContext('2d').getImageData(0, 0, 16, 16).data, ink = rgb(mark.products[product].ink);
     const px = (x, y) => [...d.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 4)];
+    // Every pixel but the rounded corners' (within 4 px of a corner on both axes, where the edge is smoothed).
+    const corner = (x, y) => (x < 4 || x > 11) && (y < 4 || y > 11);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const [r, g, b, a] = px(x, y), inCursor = x >= 5 && x < 11 && y >= 2 && y < 14;
       if (inCursor && (Math.abs(r - ink[0]) + Math.abs(g - ink[1]) + Math.abs(b - ink[2]) > 3 || a !== 255)) return `(${x}, ${y}) is ${[r, g, b, a]}, not the ink`;
-      if (!inCursor && x > 1 && x < 14 && y > 1 && y < 14 && (r + g + b > 0 || a !== 255)) return `(${x}, ${y}) is ${[r, g, b, a]}, not black`;
+      if (!inCursor && !corner(x, y) && (r + g + b > 0 || a !== 255)) return `(${x}, ${y}) is ${[r, g, b, a]}, not black`;
     }
-    return px(0, 0)[3] < 128 ? true : 'the corner is not cut';
+    for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) if (px(x, y)[3] >= 128) return `the corner (${x}, ${y}) is not cut`;
+    const svg = mark.faviconSvg(product);
+    return svg.includes(`x="5" y="2" width="6" height="12" fill="${mark.products[product].ink}"`) ? true : `favicon.svg: ${svg}`;
   });
 }
 // The colour cursor is filled; a still one holds still while time goes by and the flowing one moves.
@@ -237,6 +244,167 @@ await check('colour cursor fills and holds still', async () => {
   if (mid[0] + mid[1] + mid[2] < 60) return `the middle of the cursor is ${mid}`;
   if (a.toDataURL() !== b.toDataURL()) return 'the still cursor moved';
   return flowA !== flowB ? true : 'the flowing cursor did not move';
+});
+
+// Each product's colour cursor in its own colours: all of them for ATEM, blues for North Star, reds for Orrery.
+const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
+for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
+  await check(`colour cursor in its shades, ${product}`, () => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 100;
+    mark.icon(cv.getContext('2d'), 100, { product, variant: 'colour', still: true, mode: 'bleed' });
+    const d = cv.getContext('2d').getImageData(42, 31, 16, 38).data;
+    shots[`colour-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
+    for (let i = 0; i < d.length; i += 4) {
+      const h = hue(d[i], d[i + 1], d[i + 2]);
+      if (h >= 0 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 30 && !ok(h)) return `a pixel ${[...d.slice(i, i + 3)]} (hue ${h.toFixed(0)})`;
+    }
+    return true;
+  });
+}
+await check('colour cursor: ATEM\'s has many colours', () => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 100;
+  mark.icon(cv.getContext('2d'), 100, { variant: 'colour', still: true, mode: 'bleed' });
+  const d = cv.getContext('2d').getImageData(40, 29, 20, 42).data, bins = new Set();
+  for (let i = 0; i < d.length; i += 4) { const h = hue(d[i], d[i + 1], d[i + 2]); if (h >= 0) bins.add(Math.floor(h / 30)); }
+  return bins.size >= 3 ? true : `only ${bins.size} hues`;
+});
+// A bleed icon's cursor lies on whole pixels at sizes that don't divide 100.
+await check('icons: the cursor\'s edges are sharp at 180 and 192', () => {
+  for (const px of [180, 192]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = px;
+    mark.icon(cv.getContext('2d'), px, { mode: 'bleed' });
+    const d = cv.getContext('2d').getImageData(0, 0, px, px).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) return `${px}: a grey pixel ${d[i]} at ${(i / 4) % px}, ${Math.floor(i / 4 / px)}`;
+  }
+  return true;
+});
+await check('mark: measuring the name leaves the context as it was', () => {
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = '13px serif';
+  const w = mark.wordWidth(ctx, { m: 40, product: 'ns' });
+  return ctx.font === '13px serif' && w > 0 ? true : `font ${ctx.font}, width ${w}`;
+});
+
+// Colours: every one given shows as itself; modern CSS colours are read right.
+await check('colours: each colour given is a stop of its own', () => {
+  const s = stopsFrom(['#ff0000', '#0000ff']);
+  if (s.length !== 9) return `${s.length / 3} stops for two colours`;
+  if (Math.abs(s[3]) > 1e-6 || Math.abs(s[5] - 1) > 1e-6) return `the second stop is ${[...s.slice(3, 6)]}`;
+  const ten = stopsFrom(Array.from({ length: 10 }, (_, i) => `hsl(${i * 36} 100% 50%)`));
+  return ten.length === 33 ? true : `${ten.length / 3} stops for ten colours`;
+});
+await check('colours: oklch, lab, color()', () => {
+  const near = (a, b) => a && a.every((v, i) => Math.abs(v - b[i]) < 0.02);
+  const white = hexLin('oklch(1 0 0)'), red = hexLin('color(srgb 1 0 0)'), black = hexLin('lab(0 0 0)'), blue = hexLin('oklch(0.452 0.313 264.05)');
+  if (!near(white, [1, 1, 1])) return `oklch(1 0 0) → ${white}`;
+  if (!near(red, [1, 0, 0])) return `color(srgb 1 0 0) → ${red}`;
+  if (!near(black, [0, 0, 0])) return `lab(0 0 0) → ${black}`;
+  return near(blue, [0, 0, 1]) ? true : `oklch blue → ${blue}`;
+});
+
+// The field after hours: a float's precision once emptied it after an hour or two.
+await check('backdrop: the field still shows after a day', async () => {
+  for (const t of [7200, 86400]) {
+    let sum = 0;
+    for (let k = 0; k < 6; k++) sum += away((await backdropShot(`t${t}`, {}, t + k * 13)).data, [0, 0, 0]);
+    if (sum / 6 < MIN) return `at ${t / 3600} h glyphs on ${((sum / 6) * 100).toFixed(2)}%`;
+  }
+  return true;
+});
+
+// Options that aren't given right fall back; a hook that throws doesn't stop it.
+await check('backdrop: an option set to undefined is its default', async () => {
+  const cv = fresh();
+  const b = backdrop(cv, { paused: true, gain: undefined, theme: undefined, speed: undefined, colors: undefined });
+  b.frame(31);
+  const share = lit(read(cv).data, [0, 0, 0]), o = b.options;
+  b.set({ dim: undefined, cell: undefined });
+  const o2 = b.options;
+  b.stop(); cv.remove();
+  if (o.gain !== 1.4 || o.theme !== 'dark' || o.speed !== 1 || o2.dim !== 1 || o2.cell !== 9) return `options ${JSON.stringify(o2)}`;
+  return share > MIN && share < 0.5 ? true : `glyphs on ${share}`;
+});
+await check('backdrop: setDim below 0 is 0, and set({ dim }) after it is at once', async () => {
+  const cv = fresh();
+  const b = backdrop(cv, { paused: true });
+  b.setDim(-1); await frames(60);
+  const none = lit(await redrawn(b, cv), [0, 0, 0]);
+  b.setDim(0.2); b.set({ dim: 1 }); b.frame(31);
+  const all = lit(read(cv).data, [0, 0, 0]);
+  b.setDim(0.3); b.set({ dim: 0.3 }); b.frame(31);
+  const at = b.options.dim;
+  b.stop(); cv.remove();
+  if (none !== 0) return `setDim(-1) shows ${none}`;
+  return all > MIN && at === 0.3 ? true : `set({ dim: 1 }) shows ${all}; dim ${at}`;
+});
+await check('backdrop: an onFrame that throws does not stop it', async () => {
+  const cv = fresh();
+  let n = 0;
+  const onerror = window.onerror; window.onerror = () => true;
+  const b = backdrop(cv, { onFrame: () => { n++; throw new Error('a hook\'s own bug'); } });
+  await frames(5); await sleep(20);
+  window.onerror = onerror;
+  b.stop(); cv.remove();
+  return n >= 4 ? true : `onFrame ran ${n} times`;
+});
+
+// After stop(): a new backdrop's background follows its theme; one that wants to be transparent on an opaque context
+// stays opaque.
+await check('backdrop: after stop(), the background follows the theme', async () => {
+  const cv = fresh(); cv.getContext('2d'); // no WebGL: the background is all there is
+  backdrop(cv, {}).stop();
+  const b = backdrop(cv, { theme: 'light' });
+  const bg = cv.style.background;
+  b.set({ theme: 'dark' });
+  const dark = cv.style.background;
+  b.stop(); cv.remove();
+  return /243/.test(bg) && /\b0, 0, 0\b|#000/.test(dark) ? true : `light ${bg}, dark ${dark}`;
+});
+await check('backdrop: transparent after an opaque one stays opaque', async () => {
+  const cv = fresh();
+  backdrop(cv, { paused: true }).stop();
+  const warn = console.warn; let warned = false; console.warn = () => { warned = true; };
+  const b = backdrop(cv, { paused: true, transparent: true });
+  console.warn = warn;
+  b.setMask('revealing', 0.5); b.frame(31);
+  const d = read(cv).data;
+  b.stop(); cv.remove();
+  let open = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) open++;
+  return warned && open === 0 ? true : `warned ${warned}, ${open} pixels see through`;
+});
+
+// A canvas taken out of the page lets go of its GPU context (a browser keeps only so many); put back with a new
+// backdrop, it draws again. One kept in the page (React's development remount) keeps it.
+await check('backdrop: a removed canvas lets go of its context, and gets it back', async () => {
+  const cv = fresh();
+  const gl = cv.getContext('webgl');
+  const a = backdrop(cv, { paused: true });
+  await frames(1);
+  cv.remove(); a.stop(); await sleep(20);
+  const released = gl.isContextLost();
+  document.body.append(cv);
+  const b = backdrop(cv, { paused: true });
+  await sleep(50); await frames(3);
+  b.frame(31);
+  const share = lit(read(cv).data, [0, 0, 0]), webgl = b.webgl;
+  b.stop(); await sleep(20);
+  const kept = !gl.isContextLost(); // stopped in the page: kept
+  cv.remove();
+  return released && webgl && share > MIN && kept ? true : `released ${released}, back: webgl ${webgl}, glyphs on ${share}; kept in the page ${kept}`;
+});
+await check('backdrop: twenty canvases come and go, the first still draws', async () => {
+  const main = fresh();
+  const m = backdrop(main, { paused: true });
+  for (let i = 0; i < 20; i++) {
+    const cv = fresh();
+    const b = backdrop(cv, { paused: true }); b.frame(31);
+    cv.remove(); b.stop();
+  }
+  await sleep(50);
+  m.frame(31);
+  const share = lit(read(main).data, [0, 0, 0]), webgl = m.webgl;
+  m.stop(); main.remove();
+  return webgl && share > MIN ? true : `webgl ${webgl}, glyphs on ${share}`;
 });
 
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });

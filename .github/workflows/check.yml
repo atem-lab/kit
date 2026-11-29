@@ -33,4 +33,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && zip -qr ../icons.zip icons)
-          gh release create "$GITHUB_REF_NAME" icons.zip --title "$GITHUB_REF_NAME" --generate-notes
+          # A re-run finds the release made: it replaces its icons.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" icons.zip --clobber
+          else gh release create "$GITHUB_REF_NAME" icons.zip --title "$GITHUB_REF_NAME" --generate-notes; fi
