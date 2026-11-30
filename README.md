@@ -133,8 +133,9 @@ meet another version's.
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
 2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.3 && git push origin main v0.5.3`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
-3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.3`, or `scripts/kit.sh v0.5.3`
-   and the pages' paths), and if the mark changed, copy in the new icons.
+3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
+   North Star `npm run atem-kit -- v0.5.3`, on atem-lab.com `scripts/kit.sh v0.5.3` (it also points the pages at the
+   new folder and removes the old one).
 
 ## Checks
 
