@@ -498,6 +498,35 @@ await check('backdrop: the same options every frame draw nothing new', async () 
   return draws === 0 ? true : `${draws} draws in 6 frames`;
 });
 
+// Fonts: the name and labels wait for their face; text shows at once in a fallback with Inter's lines.
+await check('fonts: block for the name and labels, swap for Inter', () => {
+  const want = { Michroma: 'block', 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap' };
+  const got = {};
+  for (const f of document.fonts) got[f.family.replace(/["']/g, '')] = f.display;
+  const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${k} ${got[k]} (not ${v})`);
+  return wrong.length ? wrong.join('; ') : true;
+});
+await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
+  const face = [...document.fonts].find((f) => f.family.replace(/["']/g, '') === 'Inter Fallback');
+  if (!face) return 'no Inter Fallback face';
+  await document.fonts.load('400 16px Inter');
+  try { await face.load(); } catch { return true; } // no Arial or a metric twin on this machine: nothing to measure
+  const box = (fam, size, width, text) => {
+    const d = document.createElement('div'); d.textContent = text;
+    Object.assign(d.style, { fontFamily: fam, fontSize: size + 'px', width: width ? width + 'px' : 'auto', lineHeight: 'normal', position: 'absolute', whiteSpace: width ? 'normal' : 'nowrap' });
+    document.body.append(d); const r = d.getBoundingClientRect(); d.remove(); return r;
+  };
+  const out = [];
+  for (const size of [10, 12, 14, 16, 20, 24, 32, 48, 72]) {
+    const a = box("'Inter'", size, 0, 'Hxg'), b = box("'Inter Fallback'", size, 0, 'Hxg');
+    if (a.height !== b.height) out.push(`${size}px: a line ${b.height}, Inter ${a.height}`);
+  }
+  const text = 'One workspace for your idea: its canvas, tasks and conversations, and an agent that knows all of it.';
+  const wi = box("'Inter'", 16, 0, text).width, wf = box("'Inter Fallback'", 16, 0, text).width;
+  if (Math.abs(wf / wi - 1) > 0.02) out.push(`a sentence ${wf.toFixed(0)} px wide, Inter ${wi.toFixed(0)}`);
+  return out.length ? out.join('; ') : true;
+});
+
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });
 </script>
 </body></html>

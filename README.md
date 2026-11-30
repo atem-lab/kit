@@ -10,7 +10,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`atem/North Star▮`), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
-| `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display. |
+| `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display. The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial with Inter's width and lines), so no line moves when Inter arrives. |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
 | `demo.html` | `npm run demo`: every backdrop option live with its code, the agent's moods, every mark. |
@@ -108,19 +108,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.3
+npm install github:atem-lab/kit#v0.5.4
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.3        # in the site's repo: fetches the tag into /kit/v0.5.3/
+scripts/kit.sh v0.5.4        # in the site's repo: fetches the tag into /kit/v0.5.4/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.3/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.4/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.3/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.4/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -131,10 +131,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.3 && git push origin main v0.5.3`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.4 && git push origin main v0.5.4`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.5.3`, on atem-lab.com `scripts/kit.sh v0.5.3` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.5.4`, on atem-lab.com `scripts/kit.sh v0.5.4` (it also points the pages at the
    new folder and removes the old one).
 
 ## Checks
@@ -149,7 +149,7 @@ in one go, or a backdrop stopped before its context came back), twenty canvases 
 the same options set every frame draw nothing new; after weeks it moves each step as in its first hours, and across a
 restart no more than usual; colours: each one given is a stop, the default ribbon given as colours is the default, any
 CSS colour reads right (`oklch`, `lab`, `color()`); a mask shows the background or the page;
-the agent draws in both themes and in a box that isn't square; every product's favicon is right to the pixel, edge to
+the fonts: the name and labels wait for their face, and Inter's fallback has Inter's line height at every size and its width within 2 %; the agent draws in both themes and in a box that isn't square; every product's favicon is right to the pixel, edge to
 edge; each colour cursor is in its own shades (blues, reds, many colours for ATEM), a still one holds still while a
 flowing one moves; bleed icons are sharp at 180 and 192 px. The pictures go to `dist/check/` (CI keeps them as an
 artifact). `npm run icons` stops rather than draw colour cursors without WebGL.

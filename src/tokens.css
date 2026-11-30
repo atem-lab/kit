@@ -14,7 +14,7 @@
   --atem-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --atem-ease-move: cubic-bezier(0.33, 1, 0.68, 1);
   --atem-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
-  --atem-sans: 'Inter', system-ui, sans-serif;
+  --atem-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
   --atem-name: 'Michroma', sans-serif;
 }
 /* The cursor's blink: on for 55 % of 1.1 s. */
