@@ -20,7 +20,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - name: fonts the checks measure against (Arial's metric twin)
-        run: sudo apt-get install -y -qq fonts-liberation
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
       - name: checks
         run: npm run check
       - name: icons
