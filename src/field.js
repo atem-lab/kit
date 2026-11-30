@@ -7,8 +7,10 @@
 // while the next rises elsewhere. Its hue follows the flow's folds along a ribbon of colours; now and then a wave is
 // white.
 //
-// FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how heavy a glyph to print). It needs these
-// uniforms declared by the shader that includes it: float uTime; vec3 uStops[FIELD_STOPS]; vec3 uTint; float uTintMix.
+// FIELD_GLSL defines `vec4 flow(vec2 p)`: rgb is the colour, a the ink (how heavy a glyph to print), at uTime; and
+// `vec4 fieldFlow(vec2 p, float time)`, the same at any time. It needs these uniforms declared by the shader that
+// includes it: float uTime; vec3 uStops[FIELD_STOPS]; vec3 uTint; float uTintMix. A float holds about seven digits, so a
+// clock running for days is handed to it through fieldClock() (below).
 // Optional, #defined before it: FIELD_DENSITY <float expr> widens (>1) or narrows (<1) the forms, 1 (the default) is
 // exactly the original field; FIELD_STOPS <int> is the size of uStops (6), FIELD_STOP_COUNT <float expr> how many of
 // them the ribbon runs through (all). Its own names start with field / FIELD_, so they don't meet a shader's own.
@@ -16,7 +18,18 @@
 // The glyphs the backdrop prints, lightest to heaviest by the field's ink.
 export const RAMP = ' .·:-=+*#%@';
 
-export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta → yellow → cyan
+export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta (held) → yellow → cyan
+
+// A clock that has run for days as the field takes it: a float32 time steps by 1/16 s after a week, and the forms grow
+// coarse. Every RESTART seconds the field starts again from RESTART seconds back, passing over in FADE seconds: `time`
+// is where it is now, `fade` (1 → 0) how much of `prev` (the same moment before the restart) still shows. Before the
+// first restart `time` is the clock itself, so nothing changes.
+export const RESTART = 21600, FADE = 30;
+export function fieldClock(t) {
+  if (!(t >= RESTART)) return { time: t, prev: 0, fade: 0 };
+  const time = t - Math.floor(t / RESTART) * RESTART;
+  return time < FADE ? { time, prev: time + RESTART, fade: 1 - time / FADE } : { time, prev: 0, fade: 0 };
+}
 
 // The most stops the backdrop's shader takes (FIELD_STOPS there).
 export const MAX_STOPS = 16;
@@ -24,7 +37,7 @@ export const MAX_STOPS = 16;
 // back to the first, so each colour shows as itself. More than MAX_STOPS - 1 colours are sampled along the loop at
 // MAX_STOPS even steps. The default ribbon is STOPS itself (six stops). The count is `length / 3`.
 export function stopsFrom(colors = STOPS) {
-  if (colors === STOPS) return STOPS_LINEAR;
+  if (colors === STOPS || (colors.length === STOPS.length && colors.every((c, i) => typeof c === 'string' && c.toLowerCase() === STOPS[i]))) return STOPS_LINEAR;
   const loop = [...colors].map(hexLin).filter(Boolean);
   if (!loop.length) return STOPS_LINEAR;
   loop.push(loop[0]);
@@ -51,7 +64,8 @@ const float FIELD_PI = 3.14159265;
 const float FIELD_LIFE = 9.0;
 // A float only holds about seven digits: past some thousands, sin() in the hash and fract() in the noise lose the
 // pattern, and the field went blank after an hour or two. The noise's lattice repeats every 32768 cells and the
-// generations' places every 32 generations (4.8 min), so neither grows; before that, every value is as it was.
+// generations' places every 32 generations (4.8 min), so neither grows. The first minutes are as they were; after, a
+// generation may meet the lattice's seam, which is noise of the same kind.
 float fieldHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 fieldWrap(vec2 i) { return i - 32768.0 * floor((i + 16384.0) / 32768.0); }
 float fieldNoise(vec2 p) {
@@ -87,11 +101,11 @@ vec3 fieldRibbon(float x) {
   for (int i = 1; i < FIELD_STOPS - 1; i++) if (float(i) <= k) { a = uStops[i]; b = uStops[i + 1]; }
   return mix(a, b, f);
 }
-vec4 flow(vec2 p) {
-  float t = uTime * 0.09;
+vec4 fieldFlow(vec2 p, float time) {
+  float t = time * 0.09;
   vec2 q = vec2(fieldFbm(p * 1.2 + vec2(0.0, t)), fieldFbm(p * 1.2 + vec2(5.2, -t * 0.8)));
   vec2 r = vec2(fieldFbm(p * 1.1 + 3.0 * q + vec2(1.7 + t * 0.6, 9.2)), fieldFbm(p * 1.1 + 3.0 * q + vec2(8.3, 2.8 - t * 0.5)));
-  float gen = uTime / FIELD_LIFE;
+  float gen = time / FIELD_LIFE;
   float g = floor(gen);
   float ph = fract(gen);
   float older = fieldGeneration(p, r, g, ph + 1.0);
@@ -105,7 +119,8 @@ vec4 flow(vec2 p) {
   hue = mix(hue, vec3(1.0), white);
   hue = mix(hue, uTint, uTintMix);
   return vec4(hue * (0.6 + 0.4 * lum), lum * mix(1.0, 0.8, white));
-}`;
+}
+vec4 flow(vec2 p) { return fieldFlow(p, uTime); }`;
 
 export const QUAD_VS = `
 attribute vec2 aPos;

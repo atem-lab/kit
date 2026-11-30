@@ -37,7 +37,7 @@ b.stop();                                            // frees the GPU; the canva
 |---|---|---|
 | `theme` | `'dark'`: glyphs lit on black; `'light'`: ink printed on paper | `'dark'` |
 | `background` | the page under it, any CSS colour | dark `#000000`, light `#f3f3f3` |
-| `colors` | the ribbon the field's hue runs along: any CSS colours (`oklch()` too), each shown as itself, in a loop back to the first (more than 15 are sampled along it) | cyan, blue, magenta, yellow |
+| `colors` | the ribbon the field's hue runs along: any CSS colours (`oklch()` too), each shown as itself, in a loop back to the first (more than 15 are sampled along it) | `STOPS`: cyan, blue, magenta (held), yellow |
 | `density` | how much of the screen the forms cover, 0.5 sparse … 2 dense | 1 |
 | `ink` | how heavy the glyphs print | dark 1.4, light 1.55 |
 | `gain` · `saturation` | glyph brightness · 0 grey … 1 full colour | 1.4 · 1 |
@@ -58,16 +58,19 @@ dissolving into the page this way.
 
 It holds up when WebGL doesn't: without WebGL, or when its shaders can't compile, the canvas shows the background,
 `onFrame` still runs and `b.webgl` is false; a GPU context the browser takes away is rebuilt when it comes back; and
-after `stop()` the same canvas can take a new backdrop (React mounts twice in development). A canvas stopped and taken
-out of the page lets go of its GPU context at once (a browser keeps only so many, then takes the oldest, which may be
-the one on screen), and gets it back if it returns with a new backdrop. An option set to `undefined` is its default; an
-`onFrame` that throws has its error reported and the backdrop goes on. It flows for days the same as in its first
-minute.
+after `stop()` the same canvas can take a new backdrop (React mounts twice in development). A stopped canvas lets go of
+its GPU context as soon as it is out of the page, then or later (a browser keeps only so many, then takes the oldest,
+which may be the one on screen), and gets it back when it has a new backdrop, however soon. An option set to
+`undefined` is its default; an `onFrame` that throws has its error reported and the backdrop goes on. Its clock starts
+again every 6 hours, passing over in 30 seconds, so it flows for weeks as in its first hours (a GPU's float steps by
+1/16 s after a week).
 
 The field (`field.js`) is apart from the backdrop because it is drawn in more than one way: as glyphs here, as a
 colour wash inside the colour cursor (`mark.js`), and by any app that draws it its own way (`FIELD_GLSL` is the one source:
 it needs the uniforms `uTime`, `uStops[FIELD_STOPS]`, `uTint`, `uTintMix`; `#define`s before it can set `FIELD_DENSITY`,
-`FIELD_STOPS` (6) and `FIELD_STOP_COUNT`; its own names start with `field` or `FIELD_`).
+`FIELD_STOPS` (6) and `FIELD_STOP_COUNT`; its own names start with `field` or `FIELD_`). `flow(p)` is the field at
+`uTime`, `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the
+time to draw and, for 30 s after each restart, the time before it to mix in.
 
 ## The agent
 
@@ -105,19 +108,19 @@ The favicon is the solid one, still, on its 16-px grid (the cursor 6 × 12 at x 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.2
+npm install github:atem-lab/kit#v0.5.3
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.2        # in the site's repo: fetches the tag into /kit/v0.5.2/
+scripts/kit.sh v0.5.3        # in the site's repo: fetches the tag into /kit/v0.5.3/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.2/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.3/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.2/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.3/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -128,9 +131,9 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.2 && git push origin main v0.5.2`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.3 && git push origin main v0.5.3`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
-3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.2`, or `scripts/kit.sh v0.5.2`
+3. In each place that uses it, move to the new tag (`npm install github:atem-lab/kit#v0.5.3`, or `scripts/kit.sh v0.5.3`
    and the pages' paths), and if the mark changed, copy in the new icons.
 
 ## Checks
@@ -140,8 +143,11 @@ exports (the names, not their types); the backdrop draws in both themes and with
 does what it says, and the field still shows after a day; it starts again on a canvas after `stop()` (its background
 following the theme), redraws while paused, keeps its place when the speed changes, takes `undefined` options as
 defaults, clamps the dim, outlives an `onFrame` that throws, survives a lost GPU context, works without WebGL, lets go
-of the context of a canvas taken out of the page (twenty of them come and go and the first still draws); colours: each
-one given is a stop, any CSS colour reads right (`oklch`, `lab`, `color()`); a mask shows the background or the page;
+of the context of a canvas taken out of the page, at once or later, and takes it back however soon it returns (moved
+in one go, or a backdrop stopped before its context came back), twenty canvases come and go and the first still draws;
+the same options set every frame draw nothing new; after weeks it moves each step as in its first hours, and across a
+restart no more than usual; colours: each one given is a stop, the default ribbon given as colours is the default, any
+CSS colour reads right (`oklch`, `lab`, `color()`); a mask shows the background or the page;
 the agent draws in both themes and in a box that isn't square; every product's favicon is right to the pixel, edge to
 edge; each colour cursor is in its own shades (blues, reds, many colours for ATEM), a still one holds still while a
 flowing one moves; bleed icons are sharp at 180 and 192 px. The pictures go to `dist/check/` (CI keeps them as an

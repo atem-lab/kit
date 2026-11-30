@@ -42,7 +42,7 @@
 // onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
 // get a new backdrop after stop() (React mounts twice in development); and a canvas stopped out of the page lets go of
 // its context. An option set to undefined is its default.
-import { FIELD_GLSL, MAX_STOPS, RAMP, STOPS, STOPS_LINEAR, hexLin, program, quad, stopsFrom } from './field.js';
+import { FIELD_GLSL, MAX_STOPS, RAMP, STOPS, STOPS_LINEAR, fieldClock, hexLin, program, quad, stopsFrom } from './field.js';
 
 export { RAMP };
 export const CELL = 9;
@@ -61,6 +61,8 @@ const FIELD_FS = `
 precision highp float;
 varying vec2 vUv;
 uniform float uTime;
+uniform float uTimePrev;
+uniform float uFade;
 uniform vec2 uAspect;
 uniform vec3 uStops[${MAX_STOPS}];
 uniform float uStopCount;
@@ -77,6 +79,7 @@ ${FIELD_GLSL}
 void main() {
   vec2 p = (vUv - 0.5) * uAspect / uScale;
   vec4 wave = flow(p);
+  if (uFade > 0.0) wave = mix(wave, fieldFlow(p, uTimePrev), uFade); // passing over a restart (fieldClock)
   float calm = uCalm > 0.0 ? 1.0 - smoothstep(1.0 - uCalm, 1.0, vUv.y) : 1.0;
   gl_FragColor = vec4(wave.rgb * calm, clamp(wave.a * calm * uInk, 0.0, 1.0));
 }`;
@@ -143,6 +146,25 @@ void main() {
 // Which backdrop each canvas has; the canvases whose GPU context the kit let go of (to take it back), and whether that
 // context had alpha; the canvas backgrounds the kit set (so a backdrop after stop() keeps them up to date).
 const owners = new WeakMap(), released = new WeakMap(), painted = new WeakMap();
+// A context given back comes back only after the browser has said it is lost (webglcontextlost, a moment later), so a
+// record keeps whether it has (`lost`), whether a backdrop wants it back (`want`), and whether it was asked (`asked`).
+function revive(rec) {
+  rec.want = true;
+  if (rec.lost && !rec.asked) { rec.asked = true; rec.ext.restoreContext(); }
+}
+// Stopped canvases still in the page, each let go of once it leaves it (a watch on the page while there are any).
+const waiting = new Map();
+let watcher = null;
+function wait(canvas, release) {
+  waiting.set(canvas, release);
+  if (watcher || typeof MutationObserver === 'undefined') return;
+  watcher = new MutationObserver(() => { for (const f of [...waiting.values()]) f(); });
+  watcher.observe(document, { childList: true, subtree: true });
+}
+function unwait(canvas) {
+  waiting.delete(canvas);
+  if (!waiting.size && watcher) { watcher.disconnect(); watcher = null; }
+}
 
 export function backdrop(canvas, options = {}) {
   options = options || {};
@@ -217,11 +239,13 @@ export function backdrop(canvas, options = {}) {
     gpu = null;
   }
   const lost = (e) => { e.preventDefault(); gpu = null; };
-  const restored = () => { if (!stopped) build(); };
+  const restored = () => { back = null; if (!stopped) build(); };
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
   // A context the kit let go of comes back (its webglcontextrestored builds everything again).
-  if (gone) { released.delete(canvas); if (gl && gl.isContextLost()) gone.ext.restoreContext(); }
+  unwait(canvas);
+  let back = null;
+  if (gone) { released.delete(canvas); if (gl && gl.isContextLost()) { back = gone; revive(gone); } }
 
   const num = (v, min, fallback) => (Number.isFinite(v) ? Math.max(min, v) : fallback);
   function apply(next, first = false) {
@@ -229,11 +253,12 @@ export function backdrop(canvas, options = {}) {
     next = { ...next };
     for (const k in next) if (next[k] === undefined && k in DEFAULTS) next[k] = DEFAULTS[k];
     // Nothing new (a caller may set the same values every frame): nothing to redraw. A dim eased by setDim isn't there yet.
-    const unchanged = (k) => next[k] === o[k] && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
+    const clamped = { fps: 1, scale: 0.01, cell: 2, speed: 0, density: 0, dim: 0, gain: 0, saturation: 0, calm: 0 };
+    const unchanged = (k) => (k in clamped ? num(next[k], clamped[k], DEFAULTS[k]) : next[k]) === o[k] && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
     if (!first && Object.keys(next).every(unchanged)) return;
     const before = o;
     o = { ...o, ...next };
-    for (const [k, min] of [['fps', 1], ['scale', 0.01], ['cell', 2], ['speed', 0], ['density', 0], ['dim', 0], ['gain', 0], ['saturation', 0], ['calm', 0]]) o[k] = num(o[k], min, DEFAULTS[k]);
+    for (const k in clamped) o[k] = num(o[k], clamped[k], DEFAULTS[k]);
     if (o.ink != null && !Number.isFinite(o.ink)) o.ink = undefined;
     if (o.weight != null && !Number.isFinite(o.weight)) o.weight = undefined;
     if (typeof o.ramp !== 'string' || !o.ramp.length) o.ramp = RAMP;
@@ -294,7 +319,10 @@ export function backdrop(canvas, options = {}) {
     gl.viewport(0, 0, cols, rows);
     gl.useProgram(field.p);
     gl.uniform2f(field.u.uUvScale, (cols * o.cell) / w, (rows * o.cell) / h);
-    gl.uniform1f(field.u.uTime, t);
+    const clock = fieldClock(t);
+    gl.uniform1f(field.u.uTime, clock.time);
+    gl.uniform1f(field.u.uTimePrev, clock.prev);
+    gl.uniform1f(field.u.uFade, clock.fade);
     gl.uniform2f(field.u.uAspect, w / h, 1);
     gl.uniform3fv(field.u.uStops, stops);
     gl.uniform1f(field.u.uStopCount, stops.length / 3);
@@ -407,14 +435,29 @@ export function backdrop(canvas, options = {}) {
       // (16 in Chrome) before it takes the oldest, maybe the one still on screen. So a canvas no longer in the page lets
       // go of its context now, unless a new backdrop took it meanwhile (React's development remount keeps it in the page).
       const release = () => {
-        if (canvas.isConnected || owners.has(canvas) || released.has(canvas) || !gl || gl.isContextLost()) return;
+        if (owners.has(canvas) || released.has(canvas) || !gl) return unwait(canvas);
+        if (canvas.isConnected) return wait(canvas, release);
+        unwait(canvas);
+        if (gl.isContextLost()) {
+          // Taken back for this backdrop and not yet here: not asked yet, it stays let go of; asked, it is let go of
+          // again when it comes.
+          if (back && !back.asked) { back.want = false; released.set(canvas, back); }
+          else if (back) canvas.addEventListener('webglcontextrestored', release, { once: true });
+          return;
+        }
         const ext = gl.getExtension('WEBGL_lose_context');
         if (!ext) return;
-        canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { once: true }); // so it can come back
-        released.set(canvas, { ext, alpha });
+        const rec = { ext, alpha, lost: false, want: false, asked: false };
+        canvas.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault(); // so it can come back
+          rec.lost = true;
+          // A backdrop that came meanwhile asks once the browser allows it (after this event).
+          if (rec.want) setTimeout(() => { if (rec.want) revive(rec); });
+        }, { once: true });
+        released.set(canvas, rec);
         ext.loseContext();
       };
-      if (canvas.isConnected) setTimeout(release, 0); else release();
+      release();
     },
   };
   owners.set(canvas, api);

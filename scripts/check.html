@@ -25,7 +25,7 @@ for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { backdrop, THEMES } = await import('../src/backdrop.js');
-const { hexLin, stopsFrom } = await import('../src/field.js');
+const { STOPS, hexLin, stopsFrom } = await import('../src/field.js');
 const mark = await import('../src/mark.js');
 const { drawAgent } = await import('../src/agent.js');
 await Promise.all(['400 20px Michroma', '500 20px "JetBrains Mono"', '700 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
@@ -405,6 +405,97 @@ await check('backdrop: twenty canvases come and go, the first still draws', asyn
   const share = lit(read(main).data, [0, 0, 0]), webgl = m.webgl;
   m.stop(); main.remove();
   return webgl && share > MIN ? true : `webgl ${webgl}, glyphs on ${share}`;
+});
+
+// The context comes back however soon a canvas returns: moved in one go, or put back a moment after it left.
+await check('backdrop: a canvas moved, or back at once, draws', async () => {
+  const out = [];
+  for (const how of ['moved', 'back at once']) {
+    const cv = fresh(), gl = cv.getContext('webgl');
+    const a = backdrop(cv, { paused: true });
+    await frames(1);
+    let b;
+    if (how === 'moved') { cv.remove(); a.stop(); document.body.append(cv); b = backdrop(cv, { paused: true }); }
+    else {
+      a.stop(); queueMicrotask(() => cv.remove());
+      b = await new Promise((r) => setTimeout(() => { document.body.append(cv); r(backdrop(cv, { paused: true })); }));
+    }
+    await sleep(100); await frames(3);
+    b.frame(31);
+    const share = lit(read(cv).data, [0, 0, 0]);
+    if (!(b.webgl && share > MIN && !gl.isContextLost())) out.push(`${how}: webgl ${b.webgl}, lost ${gl.isContextLost()}, glyphs on ${share}`);
+    b.stop(); cv.remove();
+  }
+  return out.length ? out.join('; ') : true;
+});
+await check('backdrop: stopped in the page and taken out later, it lets go', async () => {
+  const cv = fresh(), gl = cv.getContext('webgl');
+  const a = backdrop(cv, { paused: true });
+  await frames(1);
+  a.stop(); await sleep(50);
+  const kept = !gl.isContextLost();
+  cv.remove(); await sleep(50);
+  return kept && gl.isContextLost() ? true : `kept in the page ${kept}, let go after ${gl.isContextLost()}`;
+});
+await check('backdrop: one stopped before its context came back lets it go again', async () => {
+  const cv = fresh(), gl = cv.getContext('webgl');
+  const a = backdrop(cv, { paused: true });
+  await frames(1);
+  cv.remove(); a.stop();
+  const b = backdrop(cv, { paused: true }); b.stop(); // out of the page, the context on its way back
+  await sleep(150);
+  const lost = gl.isContextLost();
+  document.body.append(cv);
+  const c = backdrop(cv, { paused: true });
+  await sleep(100); await frames(3);
+  c.frame(31);
+  const share = lit(read(cv).data, [0, 0, 0]), webgl = c.webgl;
+  c.stop(); cv.remove();
+  return lost && webgl && share > MIN ? true : `let go ${lost}; back: webgl ${webgl}, glyphs on ${share}`;
+});
+
+// A float32 clock steps by 1/16 s after a week: the field restarts every 6 h, passing over in 30 s.
+await check('backdrop: after weeks it flows as in its first hours', async () => {
+  const { RESTART, FADE, fieldClock } = await import('../src/field.js');
+  const cv = fresh();
+  const b = backdrop(cv, { paused: true });
+  const at = (t) => { b.frame(t); return read(cv).data; };
+  const changed = (x, y) => { let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 24) n++; return n / (x.length / 4); };
+  const step = 1 / 30, out = [];
+  // Over six moments 13 s apart: how much of the picture a step changes, and how much has glyphs.
+  const around = (t0) => {
+    let d = 0, share = 0;
+    for (let k = 0; k < 6; k++) { const t = t0 + k * 13, x = at(t); d += changed(x, at(t + step)); share += lit(x, [0, 0, 0]); }
+    return { d: d / 6, share: share / 6 };
+  };
+  const usual = around(1000);
+  if (!(usual.d > 0)) out.push('no change from one step to the next at 1000 s');
+  for (const t of [RESTART - 0.5 * step, 7 * 86400 + 100, 30 * 86400 + 100, RESTART * 9 + 1]) {
+    const { d, share } = around(t);
+    if (d < usual.d / 4 || d > usual.d * 4 + 0.002 || share < MIN) out.push(`at ${(t / 3600).toFixed(2)} h: a step changes ${d}, usual ${usual.d}; glyphs on ${share}`);
+  }
+  // Across a restart a step changes no more than usual.
+  const across = changed(at(RESTART * 3 - step), at(RESTART * 3));
+  if (across > usual.d * 4 + 0.002) out.push(`across a restart a step changes ${across}, usual ${usual.d}`);
+  const before = fieldClock(RESTART - 1), early = fieldClock(1234.5);
+  if (early.time !== 1234.5 || early.fade !== 0 || before.time !== RESTART - 1) out.push('fieldClock changes the first hours');
+  b.stop(); cv.remove();
+  return out.length ? out.join('; ') : true;
+});
+await check('colours: the default ribbon given as colours is the default', () => {
+  const a = stopsFrom([...STOPS].map((c) => c.toUpperCase())), b = stopsFrom();
+  return a.length === b.length && a.every((v, i) => v === b[i]) ? true : `${a.length / 3} stops, not ${b.length / 3}`;
+});
+await check('backdrop: the same options every frame draw nothing new', async () => {
+  const cv = fresh(), gl = cv.getContext('webgl');
+  let draws = 0;
+  const draw = gl.drawArrays;
+  gl.drawArrays = function (...args) { draws++; return draw.apply(this, args); };
+  const b = backdrop(cv, { clock: () => 5, onFrame: (bd) => bd.set({ fps: 0, density: 1, dim: 1 }) });
+  await frames(3); draws = 0;
+  await frames(6);
+  b.stop(); cv.remove(); gl.drawArrays = draw;
+  return draws === 0 ? true : `${draws} draws in 6 frames`;
 });
 
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });

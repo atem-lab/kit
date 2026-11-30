@@ -8,7 +8,7 @@
 //   mark.icon(ctx, 180, { product: 'atem', variant: 'colour', mode: 'bleed' });
 //   function frame(t) { mark.step(); ...draw with on: blinkOn(t)...; requestAnimationFrame(frame); }
 // Text needs fonts.css loaded first (document.fonts.load).
-import { FIELD_GLSL, STOPS_LINEAR, toSrgb, program, quad } from './field.js';
+import { FIELD_GLSL, STOPS_LINEAR, fieldClock, toSrgb, program, quad } from './field.js';
 import { products, blinkOn } from './tokens.js';
 
 export { products, blinkOn };
@@ -29,9 +29,14 @@ function makeField() {
   let prog;
   try {
     prog = program(gl, `precision highp float;
-varying vec2 vUv; uniform float uTime; uniform vec3 uStops[6]; uniform vec3 uTint; uniform float uTintMix;
+varying vec2 vUv; uniform float uTime; uniform float uTimePrev; uniform float uFade; uniform vec3 uStops[6]; uniform vec3 uTint; uniform float uTintMix;
 ${FIELD_GLSL}
-void main() { gl_FragColor = vec4(flow((vUv - 0.5) * 1.5).rgb, 1.0); }`);
+void main() {
+  vec2 p = (vUv - 0.5) * 1.5;
+  vec3 c = flow(p).rgb;
+  if (uFade > 0.0) c = mix(c, fieldFlow(p, uTimePrev).rgb, uFade);
+  gl_FragColor = vec4(c, 1.0);
+}`);
   } catch { return api; }
   gl.useProgram(prog.p);
   quad(gl);
@@ -52,7 +57,10 @@ void main() { gl_FragColor = vec4(flow((vUv - 0.5) * 1.5).rgb, 1.0); }`);
   const start = performance.now();
 
   function render(f, t) {
-    gl.uniform1f(prog.u.uTime, t);
+    const clock = fieldClock(t);
+    gl.uniform1f(prog.u.uTime, clock.time);
+    gl.uniform1f(prog.u.uTimePrev, clock.prev);
+    gl.uniform1f(prog.u.uFade, clock.fade);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.readPixels(0, 0, GW, GH, gl.RGBA, gl.UNSIGNED_BYTE, f.data);
     // The window: the place with the most different colours; re-chosen every 2.5 s, moved to only when the current
