@@ -27,7 +27,7 @@ export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2
 export const RESTART = 21600, FADE = 30;
 export function fieldClock(t) {
   if (!(t >= RESTART)) return { time: t, prev: 0, fade: 0 };
-  const time = t - Math.floor(t / RESTART) * RESTART;
+  const time = t % RESTART; // exact, however big t is
   return time < FADE ? { time, prev: time + RESTART, fade: 1 - time / FADE } : { time, prev: 0, fade: 0 };
 }
 

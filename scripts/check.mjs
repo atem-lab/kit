@@ -25,6 +25,9 @@ for (const [name, b64] of Object.entries(shots)) await writeFile(join(out, name)
 let failed = 0;
 for (const [name, r] of Object.entries(results)) {
   if (r === true) console.log(`  ok    ${name}`);
+  // A check that can't run here says why; in CI (which has every font and WebGL) that is a failure.
+  else if (r && r.skip && !process.env.CI) console.log(`  skip  ${name}: ${r.skip}`);
+  else if (r && r.skip) { failed++; console.log(`  FAIL  ${name}\n        skipped in CI: ${r.skip}`); }
   else { failed++; console.log(`  FAIL  ${name}\n        ${String(r).split('\n')[0]}`); }
 }
 console.log(`\n${Object.keys(results).length - failed} passed, ${failed} failed; pictures in ${out}`);

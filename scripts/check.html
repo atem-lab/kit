@@ -454,6 +454,17 @@ await check('backdrop: one stopped before its context came back lets it go again
   return lost && webgl && share > MIN ? true : `let go ${lost}; back: webgl ${webgl}, glyphs on ${share}`;
 });
 
+await check('backdrop: a context the browser took, back after the canvas left, is let go', async () => {
+  const cv = fresh(), gl = cv.getContext('webgl'), ext = gl.getExtension('WEBGL_lose_context');
+  if (!ext) return { skip: 'no WEBGL_lose_context' };
+  const a = backdrop(cv, { paused: true });
+  await frames(1);
+  ext.loseContext(); await sleep(50);           // the browser takes it (the backdrop waits for it back)
+  a.stop(); cv.remove(); await sleep(20);
+  ext.restoreContext(); await sleep(100);        // it comes back to a canvas out of the page
+  return gl.isContextLost() ? true : 'the context came back to a canvas out of the page and was kept';
+});
+
 // A float32 clock steps by 1/16 s after a week: the field restarts every 6 h, passing over in 30 s.
 await check('backdrop: after weeks it flows as in its first hours', async () => {
   const { RESTART, FADE, fieldClock } = await import('../src/field.js');
@@ -479,6 +490,7 @@ await check('backdrop: after weeks it flows as in its first hours', async () => 
   if (across > usual.d * 4 + 0.002) out.push(`across a restart a step changes ${across}, usual ${usual.d}`);
   const before = fieldClock(RESTART - 1), early = fieldClock(1234.5);
   if (early.time !== 1234.5 || early.fade !== 0 || before.time !== RESTART - 1) out.push('fieldClock changes the first hours');
+  for (const t of [1e15, 1e20, Number.MAX_VALUE]) { const c = fieldClock(t); if (!(c.time >= 0 && c.time < RESTART && c.fade >= 0 && c.fade <= 1)) out.push(`fieldClock(${t}) gives ${JSON.stringify(c)}`); }
   b.stop(); cv.remove();
   return out.length ? out.join('; ') : true;
 });
@@ -491,7 +503,7 @@ await check('backdrop: the same options every frame draw nothing new', async () 
   let draws = 0;
   const draw = gl.drawArrays;
   gl.drawArrays = function (...args) { draws++; return draw.apply(this, args); };
-  const b = backdrop(cv, { clock: () => 5, onFrame: (bd) => bd.set({ fps: 0, density: 1, dim: 1 }) });
+  const b = backdrop(cv, { clock: () => 5, onFrame: (bd) => bd.set({ fps: 0, density: 1, dim: 1, colors: ['#ff0000', '#00ff88'] }) });
   await frames(3); draws = 0;
   await frames(6);
   b.stop(); cv.remove(); gl.drawArrays = draw;
@@ -510,7 +522,10 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   const face = [...document.fonts].find((f) => f.family.replace(/["']/g, '') === 'Inter Fallback');
   if (!face) return 'no Inter Fallback face';
   await document.fonts.load('400 16px Inter');
-  try { await face.load(); } catch { return true; } // no Arial or a metric twin on this machine: nothing to measure
+  await document.fonts.load('700 16px Inter');
+  // No Arial or a metric twin on this machine: nothing to measure (CI installs Liberation Sans, so there it fails).
+  try { await document.fonts.load("700 16px 'Inter Fallback'"); await face.load(); } catch { return { skip: 'no Arial, Liberation Sans or Arimo here' }; }
+  if (![...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Inter Fallback' && f.status === 'loaded')) return { skip: 'no Arial, Liberation Sans or Arimo here' };
   const box = (fam, size, width, text) => {
     const d = document.createElement('div'); d.textContent = text;
     Object.assign(d.style, { fontFamily: fam, fontSize: size + 'px', width: width ? width + 'px' : 'auto', lineHeight: 'normal', position: 'absolute', whiteSpace: width ? 'normal' : 'nowrap' });
@@ -522,8 +537,12 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     if (a.height !== b.height) out.push(`${size}px: a line ${b.height}, Inter ${a.height}`);
   }
   const text = 'One workspace for your idea: its canvas, tasks and conversations, and an agent that knows all of it.';
-  const wi = box("'Inter'", 16, 0, text).width, wf = box("'Inter Fallback'", 16, 0, text).width;
-  if (Math.abs(wf / wi - 1) > 0.02) out.push(`a sentence ${wf.toFixed(0)} px wide, Inter ${wi.toFixed(0)}`);
+  // Regular and bold (each has a face of its own): the same width within 2 %.
+  for (const weight of [400, 700]) {
+    const at = (fam) => { const d = document.createElement('span'); d.textContent = text; Object.assign(d.style, { fontFamily: fam, fontSize: '16px', fontWeight: weight, whiteSpace: 'nowrap', position: 'absolute' }); document.body.append(d); const w = d.getBoundingClientRect().width; d.remove(); return w; };
+    const wi = at("'Inter'"), wf = at("'Inter Fallback'");
+    if (Math.abs(wf / wi - 1) > 0.02) out.push(`at ${weight} a sentence ${wf.toFixed(0)} px wide, Inter ${wi.toFixed(0)}`);
+  }
   return out.length ? out.join('; ') : true;
 });
 

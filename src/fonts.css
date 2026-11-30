@@ -2,12 +2,14 @@
    Michroma: the name. JetBrains Mono: code, labels, the cursor's metrics. Inter: text. Geist Mono: small labels.
    Major Mono Display: Orrery's name.
    The name and the labels wait for their face (`block`: unseen for a moment rather than drawn in another and swapped).
-   Text shows at once in 'Inter Fallback', Arial sized to Inter's width and line (measured from fonts/inter.woff2 in
-   Chrome: the same line height at 10–96 px), so when Inter comes no line moves; use it after 'Inter' in a stack, as
+   Text shows at once in 'Inter Fallback', Arial sized to Inter's width and line (measured against fonts/inter.woff2
+   in Chrome: the same line height at 10–96 px, the width within 2 %), regular for 100–500 and Arial Bold for 600–900
+   (sized to Inter 700), so when Inter comes no line moves at those weights; use it after 'Inter' in a stack, as
    --atem-sans does. */
 @font-face { font-family: 'Michroma'; src: url('../fonts/michroma.woff2') format('woff2'); font-display: block; }
 @font-face { font-family: 'JetBrains Mono'; src: url('../fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 100 800; font-display: block; }
 @font-face { font-family: 'Inter'; src: url('../fonts/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'Inter Fallback'; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo'); size-adjust: 107.34%; ascent-override: 90.3%; descent-override: 22.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Inter Fallback'; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo'); font-weight: 100 500; size-adjust: 107.34%; ascent-override: 90.3%; descent-override: 22.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Inter Fallback'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'); font-weight: 600 900; size-adjust: 102.13%; ascent-override: 94.88%; descent-override: 23.6%; line-gap-override: 0%; }
 @font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono.woff2') format('woff2'); font-weight: 500; font-display: block; }
 @font-face { font-family: 'Major Mono Display'; src: url('../fonts/major-mono-display.woff2') format('woff2'); font-display: block; }

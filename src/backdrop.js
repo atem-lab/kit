@@ -254,7 +254,8 @@ export function backdrop(canvas, options = {}) {
     for (const k in next) if (next[k] === undefined && k in DEFAULTS) next[k] = DEFAULTS[k];
     // Nothing new (a caller may set the same values every frame): nothing to redraw. A dim eased by setDim isn't there yet.
     const clamped = { fps: 1, scale: 0.01, cell: 2, speed: 0, density: 0, dim: 0, gain: 0, saturation: 0, calm: 0 };
-    const unchanged = (k) => (k in clamped ? num(next[k], clamped[k], DEFAULTS[k]) : next[k]) === o[k] && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
+    const same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+    const unchanged = (k) => same(k in clamped ? num(next[k], clamped[k], DEFAULTS[k]) : next[k], o[k]) && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
     if (!first && Object.keys(next).every(unchanged)) return;
     const before = o;
     o = { ...o, ...next };
@@ -439,10 +440,10 @@ export function backdrop(canvas, options = {}) {
         if (canvas.isConnected) return wait(canvas, release);
         unwait(canvas);
         if (gl.isContextLost()) {
-          // Taken back for this backdrop and not yet here: not asked yet, it stays let go of; asked, it is let go of
-          // again when it comes.
+          // Taken back for this backdrop and not yet here: not asked yet, it stays let go of. Asked, or taken by the
+          // browser (which gives it back, the backdrop having said it wants it): let go of again when it comes.
           if (back && !back.asked) { back.want = false; released.set(canvas, back); }
-          else if (back) canvas.addEventListener('webglcontextrestored', release, { once: true });
+          else canvas.addEventListener('webglcontextrestored', release, { once: true });
           return;
         }
         const ext = gl.getExtension('WEBGL_lose_context');
