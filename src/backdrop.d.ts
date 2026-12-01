@@ -45,6 +45,8 @@ export type BackdropOptions = {
   transparent?: boolean;
   /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
   onFrame?: ((backdrop: Backdrop, dt: number) => void) | null;
+  /** false: always at full detail. true: on a machine whose frames come too slow it draws at half the canvas px, then also less often. Default true. */
+  adapt?: boolean;
 };
 export type MaskMode = 'off' | 'covering' | 'revealing' | 'covered';
 export const MASK_MODES: Record<MaskMode, number>;
@@ -59,6 +61,8 @@ export type Backdrop = {
   readonly options: BackdropOptions;
   /** Whether it draws with WebGL (false: the canvas shows the background). */
   readonly webgl: boolean;
+  /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second. */
+  readonly quality: number;
   /** Stop drawing and free what it holds on the GPU; the canvas may get a new backdrop after. */
   stop(): void;
 };

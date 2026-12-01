@@ -32,11 +32,17 @@
 //   field       false: no field, only empty cells (a mask still covers with them)                              true
 //   transparent true: a canvas that shows the page through where a mask leaves it open                       false
 //   onFrame     called every animation frame before drawing, with (backdrop, dt in ms)                         none
+//   adapt       false: always at full detail, however slow the frames come (see below)                        true
 //
 // A mask hides or shows the backdrop cell by cell, each cell at its own random moment: setMask('covering', p) covers
 // as p goes 0 → 1, 'revealing' uncovers, 'covered' is all covered, 'off' (the default) draws everything. With
 // `transparent`, a cell not covered lets the page through: a loading curtain that dissolves into the page; without it,
 // the cell shows the background.
+//
+// It gives way on a machine that can't keep up (no graphics card: every pixel is the processor's work): when its
+// frames have come slower than 20 a second for two seconds it draws at half the canvas px (a quarter of the pixels,
+// the glyphs as big as before, softer), and if that is still too slow, at most 12 times a second. Once, after ten
+// smooth seconds, it tries one step finer again; slow a second time, it stays. `quality` says where it is.
 //
 // It survives what WebGL can do to it: without WebGL, or if its shaders fail, the canvas shows the background and
 // onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
@@ -53,7 +59,7 @@ export const THEMES = {
 };
 export const DEFAULTS = {
   theme: 'dark', colors: STOPS, density: 1, gain: 1.4, saturation: 1, speed: 1, scale: 1, cell: CELL, calm: 0.14, dim: 1,
-  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null,
+  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null, adapt: true,
 };
 export const MASK_MODES = { off: 0, covering: 1, revealing: 2, covered: 3 };
 
@@ -283,16 +289,19 @@ export function backdrop(canvas, options = {}) {
   }
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px, measured each frame (the layout a frame needs anyway).
-  let cols = 0, rows = 0, cellNow = 0;
+  // On a machine that can't keep up (`level`, below) at half of that, a cell half as many canvas px: the same glyphs
+  // at the same size on screen, from a quarter of the pixels.
+  let cols = 0, rows = 0, cellNow = 0, level = 0;
+  const fine = () => (level ? 0.5 : 1), cellPx = () => Math.max(1, o.cell * fine());
   function resize() {
-    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine();
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true; }
     if (!gpu) return;
     // The field's target: one texel per cell.
-    const c = Math.ceil(w / o.cell), r = Math.ceil(h / o.cell);
-    if (c !== cols || r !== rows || o.cell !== cellNow) {
-      cols = c; rows = r; cellNow = o.cell;
+    const cell = cellPx(), c = Math.ceil(w / cell), r = Math.ceil(h / cell);
+    if (c !== cols || r !== rows || cell !== cellNow) {
+      cols = c; rows = r; cellNow = cell;
       gl.bindTexture(gl.TEXTURE_2D, gpu.target);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -319,7 +328,7 @@ export function backdrop(canvas, options = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
     gl.viewport(0, 0, cols, rows);
     gl.useProgram(field.p);
-    gl.uniform2f(field.u.uUvScale, (cols * o.cell) / w, (rows * o.cell) / h);
+    gl.uniform2f(field.u.uUvScale, (cols * cellNow) / w, (rows * cellNow) / h);
     const clock = fieldClock(t);
     gl.uniform1f(field.u.uTime, clock.time);
     gl.uniform1f(field.u.uTimePrev, clock.prev);
@@ -348,7 +357,7 @@ export function backdrop(canvas, options = {}) {
     gl.uniform2f(ascii.u.uGrid, cols, rows);
     gl.uniform2f(ascii.u.uResolution, w, h);
     gl.uniform1f(ascii.u.uCount, o.ramp.length);
-    gl.uniform1f(ascii.u.uCell, o.cell);
+    gl.uniform1f(ascii.u.uCell, cellNow);
     gl.uniform1f(ascii.u.uSaturation, o.saturation);
     gl.uniform1f(ascii.u.uGain, o.gain);
     gl.uniform1f(ascii.u.uDim, dim.value);
@@ -384,11 +393,32 @@ export function backdrop(canvas, options = {}) {
   // Its own clock runs by speed as it goes, so a new speed changes how fast from now on, not where it is; it steps at
   // fps. An outside clock is used as it is (it keeps its own steps). Paused, it holds the last frame.
   let flowed = 0, last = 0, raf = 0;
+  // Keeping up: the time between frames, taken only after a frame that drew and while the page is seen (a hidden tab
+  // or a stalled one, over a second, says nothing about drawing). SLOW_MS on average over WINDOW_MS is too slow: one
+  // level coarser (1: half the canvas px; 2: also at most SPARSE_FPS draws a second). One try back, after CALM_MS of
+  // frames under SMOOTH_MS; too slow again after it and the level stays.
+  const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
+  let drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = false;
+  function keepUp(dt) {
+    const counts = drew && dt < 1000 && !document.hidden && o.adapt && !o.paused;
+    drew = false;
+    // Told not to give way: back to full detail, and what was measured is forgotten.
+    if (!o.adapt && (level || sum)) { if (level) dirty = true; level = 0; sum = count = calm = 0; tried = false; }
+    if (!counts) return;
+    sum += dt; count++;
+    if (sum < WINDOW_MS) return;
+    const mean = sum / count;
+    sum = count = 0;
+    if (mean > SLOW_MS) { calm = 0; if (level < 2) { level++; dirty = true; } }
+    else if (mean < SMOOTH_MS && level && !tried) { calm += WINDOW_MS; if (calm >= CALM_MS) { tried = true; calm = 0; level--; dirty = true; } }
+    else calm = 0;
+  }
   function tick() {
     if (stopped) return;
-    resize();
     const at = performance.now(), dt = at - frameAt;
     frameAt = at;
+    keepUp(dt);
+    resize();
     // A hook that throws doesn't stop the backdrop: its error is reported, and the next frame comes.
     if (typeof o.onFrame === 'function') try { o.onFrame(api, dt); } catch (e) { setTimeout(() => { throw e; }); }
     if (stopped) return;
@@ -396,7 +426,7 @@ export function backdrop(canvas, options = {}) {
     if (!o.paused) flowed += (dt / 1000) * o.speed;
     const outside = typeof o.clock === 'function' ? o.clock() : NaN;
     const t = o.paused ? last : Number.isFinite(outside) ? outside : Math.floor(flowed * o.fps) / o.fps;
-    if (t !== last || dirty) { last = t; dirty = false; render(t); }
+    if ((t !== last || dirty) && (level < 2 || at - drawnAt >= 1000 / SPARSE_FPS)) { last = t; dirty = false; drew = !!gpu; drawnAt = at; render(t); }
     raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);
@@ -423,6 +453,8 @@ export function backdrop(canvas, options = {}) {
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!gpu; },
+    /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second (a machine that can't keep up). */
+    get quality() { return level === 2 ? 0.25 : fine(); },
     /** Stop drawing and free what it holds on the GPU. The canvas may get a new backdrop after. */
     stop() {
       if (stopped) return;

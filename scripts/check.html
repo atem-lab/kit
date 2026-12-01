@@ -115,6 +115,32 @@ await check('backdrop: a new speed goes on from where it is', async () => {
   if (!same(a, held)) return 'speed 0 does not hold still';
   return !same(held, zero) ? true : 'speed 0 went back to the first frame';
 });
+// A machine that can't keep up: time made to pass 100 ms a frame. After two such seconds the canvas has half its px,
+// and told not to give way it is back at full.
+await check('backdrop: gives way when its frames come slow, and not when told not to', async () => {
+  const cv = fresh();
+  const b = backdrop(cv, { fps: 1000 });
+  await frames(2);
+  const full = cv.width, real = performance.now;
+  let fake = real.call(performance);
+  performance.now = () => (fake += 100);
+  let half, coarse, sparse, back;
+  try {
+    // Frame by frame: the first step down halves the canvas, the second only draws less often.
+    for (let k = 0; k < 60 && b.quality === 1; k++) await frames(1);
+    await frames(1); half = cv.width; coarse = b.quality;
+    for (let k = 0; k < 60 && b.quality === 0.5; k++) await frames(1);
+    sparse = b.quality;
+    b.set({ adapt: false }); await frames(3); back = cv.width;
+  } finally { performance.now = real; }
+  const steady = backdrop(fresh(), {}); await frames(40);
+  const kept = steady.quality;
+  b.stop(); cv.remove(); steady.stop();
+  if (kept !== 1) return `at an ordinary pace its quality went to ${kept}`;
+  if (half !== Math.round(full / 2) || coarse !== 0.5) return `slow: ${full} px wide became ${half}, quality ${coarse}`;
+  if (sparse !== 0.25) return `still slow: quality ${sparse}`;
+  return back === full ? true : `adapt: false left it ${back} px wide (full: ${full})`;
+});
 await check('colours: any CSS colour, and what isn\'t one', () => {
   const s = [...stopsFrom(['#fff', 'red', 'rgb(0, 0, 255)', 'hsl(120 100% 50%)'])];
   if (!s.every(Number.isFinite)) return `stops ${s}`;
