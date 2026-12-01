@@ -13,11 +13,12 @@ for (const p of Object.keys(mark.products)) {
   const dir = p === 'atem' ? '' : mark.products[p].slug + '/';
   for (const s of [16, 32, 48]) out[`${dir}favicon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p }));
   out[`${dir}favicon.svg`] = btoa(mark.faviconSvg(p));
-  out[`${dir}apple-touch-icon.png`] = png(180, 180, (ctx) => mark.icon(ctx, 180, { product: p, mode: 'bleed' }));
-  for (const s of [192, 512]) out[`${dir}icon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p, mode: 'bleed' }));
-  // Maskable is the same picture on purpose: the black reaches every edge, and the cursor (39–61 × 28–72 of 100) lies
-  // well inside the safe circle (radius 40 round the middle; its corners are 24.6 away), however Android crops it.
-  out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, mode: 'bleed' }));
+  // The touch and app icons: the favicon's cursor on the black square iOS and Android need.
+  out[`${dir}apple-touch-icon.png`] = png(180, 180, (ctx) => mark.icon(ctx, 180, { product: p, variant: 'fav', mode: 'bleed' }));
+  for (const s of [192, 512]) out[`${dir}icon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p, variant: 'fav', mode: 'bleed' }));
+  // Maskable is the same picture on purpose: the black reaches every edge, and the cursor (34.5–65.5 × 19–81 of 100)
+  // lies inside the safe circle (radius 40 round the middle; its corners are 34.7 away), however Android crops it.
+  out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, variant: 'fav', mode: 'bleed' }));
   out[`${dir}icon-colour-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, variant: 'colour', still: true, mode: 'bleed' }));
   out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
 }

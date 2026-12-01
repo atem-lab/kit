@@ -100,7 +100,7 @@ A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
 - **solid**: the cursor in the product's colour, blinking (on 55 % of 1.1 s). ATEM white `#ffffff`, North Star cyan `#2de2e6`, Orrery red `#e8264f`.
 - **colour**: the cursor filled with the field's colours, **never blinking**: all of them for ATEM, shades of blue for North Star, shades of red for Orrery. It flows on screens; `still: true` is one frozen frame for print, files and link previews.
 
-The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons keep their black square.
+The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `variant: 'fav'` with `mode: 'bleed'`.
 
 ## Rules
 
@@ -115,19 +115,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.7
+npm install github:atem-lab/kit#v0.5.8
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.7        # in the site's repo: fetches the tag into /kit/v0.5.7/
+scripts/kit.sh v0.5.8        # in the site's repo: fetches the tag into /kit/v0.5.8/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.7/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.8/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.7/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.8/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -138,10 +138,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.7 && git push origin main v0.5.7`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.8 && git push origin main v0.5.8`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.5.7`, on atem-lab.com `scripts/kit.sh v0.5.7` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.5.8`, on atem-lab.com `scripts/kit.sh v0.5.8` (it also points the pages at the
    new folder and removes the old one).
 
 ## Checks

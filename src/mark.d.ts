@@ -2,7 +2,7 @@ import type { ProductKey, Product } from './tokens.js';
 export { blinkOn } from './tokens.js';
 export const products: Record<ProductKey, Product>;
 type Ctx = CanvasRenderingContext2D;
-export type IconOptions = { product?: ProductKey; variant?: 'solid' | 'colour'; still?: boolean; mode?: 'fav' | 'bleed'; on?: boolean };
+export type IconOptions = { product?: ProductKey; variant?: 'solid' | 'colour' | 'fav'; still?: boolean; mode?: 'fav' | 'bleed'; on?: boolean };
 export type WordOptions = { m: number; x?: number; base: number; product?: ProductKey; variant?: 'solid' | 'colour'; still?: boolean; on?: boolean; light?: boolean };
 export function step(): boolean;
 export function tick(): number;

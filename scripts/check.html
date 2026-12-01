@@ -315,6 +315,27 @@ await check('icons: the cursor\'s edges are sharp at 180 and 192', () => {
   }
   return true;
 });
+// A touch or app icon: the favicon's picture as the cursor (62 % tall), black everywhere else, its edges on whole pixels.
+for (const product of Object.keys(mark.products)) {
+  await check(`touch icon is the favicon's cursor on black, ${product}`, () => {
+    for (const px of [180, 192]) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = px;
+      mark.icon(cv.getContext('2d'), px, { product, variant: 'fav', mode: 'bleed' });
+      if (px === 180) shots[`touch-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
+      const k = px / 100, x0 = Math.round(34.5 * k), y0 = Math.round(19 * k), x1 = Math.round(65.5 * k), y1 = Math.round(81 * k);
+      const d = cv.getContext('2d').getImageData(0, 0, px, px).data, hues = new Set();
+      for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
+        const i = (y * px + x) * 4, inside = x >= x0 && x < x1 && y >= y0 && y < y1, sum = d[i] + d[i + 1] + d[i + 2];
+        if (d[i + 3] !== 255) return `${px}: a see-through pixel at ${x}, ${y}`;
+        if (!inside && sum) return `${px}: colour outside the cursor at ${x}, ${y}`;
+        if (inside && sum < 60) return `${px}: the cursor is black at ${x}, ${y}`;
+        if (inside) { const h = hue(d[i], d[i + 1], d[i + 2]); if (h >= 0) hues.add(Math.floor(h / 30)); }
+      }
+      if (product === 'atem' && hues.size < 3) return `${px}: ATEM's has only ${hues.size} hues`;
+    }
+    return true;
+  });
+}
 await check('mark: measuring the name leaves the context as it was', () => {
   const ctx = document.createElement('canvas').getContext('2d');
   ctx.font = '13px serif';

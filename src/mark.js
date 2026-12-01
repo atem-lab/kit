@@ -206,6 +206,7 @@ function fav(ctx, k, product) {
  *   mode 'fav':   the favicon: the colour cursor alone on nothing, 8×16 on its 16-px grid (x 4, y 0), its edges sharp at
  *                 16, 32 and 48. Always this one picture: `variant`, `still` and `on` change nothing.
  *   mode 'bleed': a full black square (iOS, Android and macOS round the corners themselves), the cursor 44 % tall.
+ *                 variant 'fav' is the favicon's picture as the cursor, 62 % tall, so a home screen shows what a tab shows.
  * on: false draws the blink's off frame (solid only; the colour cursor never blinks).
  */
 export function icon(ctx, px, { product = 'atem', variant = 'solid', still = false, mode = 'fav', on = true } = {}) {
@@ -214,9 +215,16 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   if (mode === 'fav') { fav(ctx, k, product); ctx.restore(); return; }
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, B, B);
   // On whole device pixels, so its edges stay sharp at any size (180, 192, 512 …).
-  const x0 = Math.round(39 * k), y0 = Math.round(28 * k), x1 = Math.round(61 * k), y1 = Math.round(72 * k);
+  // The favicon's cursor is bigger (62 % tall): a home screen draws the icon small, and its colours need the room.
+  const [l, t, r, b] = variant === 'fav' ? [34.5, 19, 65.5, 81] : [39, 28, 61, 72];
+  const x0 = Math.round(l * k), y0 = Math.round(t * k), x1 = Math.round(r * k), y1 = Math.round(b * k);
   const [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
-  if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
+  if (variant === 'fav') {
+    // The favicon's 8 × 16 laid over the cursor's rectangle (both 1 : 2).
+    const [fx, fy, fw, fh] = FAV;
+    ctx.translate(x, y); ctx.scale(w / fw, h / fh); ctx.translate(-fx, -fy);
+    fav(ctx, k * w / fw, product);
+  } else if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
   else if (on) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); }
   ctx.restore();
 }
