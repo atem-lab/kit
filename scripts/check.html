@@ -241,23 +241,35 @@ await check('agent: in a box that is not square', async () => {
   return cv.width === 2 * cv.height && Math.abs(w - h) < h * 0.15 && Math.abs(centre - 0.5) < 0.05 ? true : `canvas ${cv.width}×${cv.height}, drawn ${w}×${h} at ${centre.toFixed(2)}`;
 });
 
-// The favicon, pixel by pixel: the cursor 6 × 12 at (5, 2), white; black round it; the corners cut.
-for (const product of Object.keys(mark.products)) {
-  await check(`favicon pixels, ${product}`, () => {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 16;
-    mark.icon(cv.getContext('2d'), 16, { product });
-    const d = cv.getContext('2d').getImageData(0, 0, 16, 16).data, ink = rgb(mark.products[product].ink);
-    const px = (x, y) => [...d.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 4)];
-    // Every pixel but the rounded corners' (within 4 px of a corner on both axes, where the edge is smoothed).
-    const corner = (x, y) => (x < 4 || x > 11) && (y < 4 || y > 11);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const [r, g, b, a] = px(x, y), inCursor = x >= 5 && x < 11 && y >= 2 && y < 14;
-      if (inCursor && (Math.abs(r - ink[0]) + Math.abs(g - ink[1]) + Math.abs(b - ink[2]) > 3 || a !== 255)) return `(${x}, ${y}) is ${[r, g, b, a]}, not the ink`;
-      if (!inCursor && !corner(x, y) && (r + g + b > 0 || a !== 255)) return `(${x}, ${y}) is ${[r, g, b, a]}, not black`;
+const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
+// The favicon, pixel by pixel: the cursor 8 × 16 at (4, 0), filled edge to edge and nothing round it; in its product's
+// colours (many for ATEM); and favicon.svg the same picture as the canvas draws.
+for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
+  await check(`favicon pixels, ${product}`, async () => {
+    const draw = (px) => { const cv = document.createElement('canvas'); cv.width = cv.height = px; mark.icon(cv.getContext('2d'), px, { product }); return cv; };
+    for (const px of [16, 32, 48]) {
+      const d = draw(px).getContext('2d').getImageData(0, 0, px, px).data, bins = new Set();
+      for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
+        const [r, g, b, a] = d.slice((y * px + x) * 4, (y * px + x) * 4 + 4), inCursor = x >= px / 4 && x < px * 3 / 4;
+        if (inCursor !== (a === 255) || (!inCursor && a !== 0)) return `${px}: (${x}, ${y}) has alpha ${a}`;
+        if (!inCursor) continue;
+        const h = hue(r, g, b), strong = Math.max(r, g, b) - Math.min(r, g, b) > 30;
+        if (h >= 0 && strong) { bins.add(Math.floor(h / 30)); if (hues && !hues(h)) return `${px}: (${x}, ${y}) is ${[r, g, b]} (hue ${h.toFixed(0)})`; }
+      }
+      if (!hues && bins.size < 4) return `${px}: only ${bins.size} hues`;
     }
-    for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) if (px(x, y)[3] >= 128) return `the corner (${x}, ${y}) is not cut`;
     const svg = mark.faviconSvg(product);
-    return svg.includes(`x="5" y="2" width="6" height="12" fill="${mark.products[product].ink}"`) ? true : `favicon.svg: ${svg}`;
+    if (!svg.includes('<rect x="4" y="0" width="8" height="16" fill="url(#g)"/>')) return `favicon.svg: ${svg}`;
+    const img = new Image(); img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', '<svg width="16" height="16" '));
+    await img.decode();
+    const cv = draw(48), sv = document.createElement('canvas'); sv.width = sv.height = 48;
+    sv.getContext('2d').drawImage(img, 0, 0, 48, 48);
+    shots[`favicon-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
+    shots[`favicon-${product}-svg.png`] = sv.toDataURL('image/png').split(',')[1];
+    const p = cv.getContext('2d').getImageData(0, 0, 48, 48).data, q = sv.getContext('2d').getImageData(0, 0, 48, 48).data;
+    let sum = 0, worst = 0;
+    for (let i = 0; i < p.length; i++) { const e = Math.abs(p[i] - q[i]); sum += e; worst = Math.max(worst, e); }
+    return sum / p.length < 2 && worst < 40 ? true : `favicon.svg is not the canvas's picture: mean ${(sum / p.length).toFixed(2)}, worst ${worst}`;
   });
 }
 // The colour cursor is filled; a still one holds still while time goes by and the flowing one moves.
@@ -273,7 +285,6 @@ await check('colour cursor fills and holds still', async () => {
 });
 
 // Each product's colour cursor in its own colours: all of them for ATEM, blues for North Star, reds for Orrery.
-const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
 for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 100;

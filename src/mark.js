@@ -4,12 +4,12 @@
 //            shades for the others (tokens.js `ramp`); flowing, or one frozen frame (`still`) for print and files.
 //
 //   import * as mark from '@atem-lab/kit/mark.js';
-//   mark.icon(ctx, 32, { product: 'ns' });                                    // a favicon
+//   mark.icon(ctx, 32, { product: 'ns' });                                    // a favicon: the cursor alone, in colour
 //   mark.icon(ctx, 180, { product: 'atem', variant: 'colour', mode: 'bleed' });
 //   function frame(t) { mark.step(); ...draw with on: blinkOn(t)...; requestAnimationFrame(frame); }
 // Text needs fonts.css loaded first (document.fonts.load).
 import { FIELD_GLSL, STOPS_LINEAR, fieldClock, toSrgb, program, quad } from './field.js';
-import { products, blinkOn } from './tokens.js';
+import { colors, products, blinkOn } from './tokens.js';
 
 export { products, blinkOn };
 
@@ -166,24 +166,56 @@ export function wash(ctx, x, y, w, h, product = 'atem', still = false) {
   ctx.restore();
 }
 
+// ── The favicon: the colour cursor alone, with no ground under it, the whole height of its 16-px grid (8 × 16 at x 4,
+// y 0), so a tab's own colour is its ground and the colours get every pixel there is. A frame of the field is mud at
+// 16 px, so each is drawn by hand from the same colours and never moves: ATEM's a field of all of them (a ground from
+// blue to magenta and three soft rounds), a product's one wave coming down in its ramp's shades. All in the grid's units.
+const FAV = [4, 0, 8, 16];
+function favParts(product) {
+  const ramp = products[product].ramp;
+  // rounds: [cx, cy, r, colour], fading out to r. waves: [path, colour, width, blur, opacity], blurred strokes.
+  if (!ramp) return { ground: [colors.blue, colors.magenta], rounds: [[4, 1, 7, colors.cyan], [12, 15, 7, colors.yellow], [12, 5, 4, colors.green]], waves: [] };
+  return { ground: [ramp[1], ramp[1]], rounds: [], waves: [
+    ['M2 17 C6 13 12 15 15 11', ramp[0], 5, 1.4, 0.7],
+    ['M1 -1 C4 6 12 2 14 9', ramp[2], 7, 1.3, 1],
+    ['M2 0 C5 5 11 2 13 7', ramp[3], 1.4, 0.6, 0.8],
+  ] };
+}
+// On a context scaled so one unit is one grid pixel (k device pixels). The waves' blur is the context's `filter`
+// (Chrome and Firefox, and so the icons the kit's scripts draw); where a browser has none they come out unblurred.
+function fav(ctx, k, product) {
+  const [x, y, w, h] = FAV, P = favParts(product);
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, P.ground[0]); g.addColorStop(1, P.ground[1]);
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  for (const [cx, cy, r, c] of P.rounds) {
+    const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    rg.addColorStop(0, c); rg.addColorStop(1, c + '00');
+    ctx.fillStyle = rg; ctx.fillRect(x, y, w, h);
+  }
+  ctx.lineCap = 'round';
+  for (const [d, c, lw, blur, a] of P.waves) {
+    ctx.filter = `blur(${blur * k}px)`; ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = lw;
+    ctx.stroke(new Path2D(d));
+  }
+}
+
 /**
  * An icon, px device pixels square.
- *   mode 'fav':   a black rounded square, the cursor 6×12 on its 16-px grid (x 5, y 2): sharp at 16, 32 and 48.
+ *   mode 'fav':   the favicon: the colour cursor alone on nothing, 8×16 on its 16-px grid (x 4, y 0), its edges sharp at
+ *                 16, 32 and 48. Always this one picture: `variant`, `still` and `on` change nothing.
  *   mode 'bleed': a full black square (iOS, Android and macOS round the corners themselves), the cursor 44 % tall.
  * on: false draws the blink's off frame (solid only; the colour cursor never blinks).
  */
 export function icon(ctx, px, { product = 'atem', variant = 'solid', still = false, mode = 'fav', on = true } = {}) {
   const B = mode === 'fav' ? 16 : 100, k = px / B;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, px, px); ctx.scale(k, k);
-  ctx.fillStyle = '#000';
-  if (mode === 'fav') { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0, 16, 16, 3.5) : ctx.rect(0, 0, 16, 16); ctx.fill(); }
-  else ctx.fillRect(0, 0, B, B);
-  let [x, y, w, h] = mode === 'fav' ? [5, 2, 6, 12] : [39, 28, 22, 44];
-  if (mode !== 'fav') {
-    // On whole device pixels, so its edges stay sharp at any size (180, 192, 512 …); on the fav grid they already are.
-    const x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
-    [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
-  }
+  if (mode === 'fav') { fav(ctx, k, product); ctx.restore(); return; }
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, B, B);
+  // On whole device pixels, so its edges stay sharp at any size (180, 192, 512 …).
+  const x0 = Math.round(39 * k), y0 = Math.round(28 * k), x1 = Math.round(61 * k), y1 = Math.round(72 * k);
+  const [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
   if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
   else if (on) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); }
   ctx.restore();
@@ -259,6 +291,15 @@ export function og(ctx, W, H, product = 'atem') {
   ctx.restore();
 }
 
-/** The favicon as SVG, for a product (solid, on its 16-px grid). */
-export const faviconSvg = (product = 'atem') =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5"/><rect x="5" y="2" width="6" height="12" fill="${products[product].ink}"/></svg>`;
+/** The favicon as SVG, for a product: the same picture `icon` draws in mode 'fav'. */
+export function faviconSvg(product = 'atem') {
+  const [x, y, w, h] = FAV, P = favParts(product), box = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+  const defs = `<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}"><stop offset="0" stop-color="${P.ground[0]}"/><stop offset="1" stop-color="${P.ground[1]}"/></linearGradient>`
+    + P.rounds.map(([cx, cy, r, c], i) => `<radialGradient id="r${i}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${r}"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')
+    + P.waves.map((v, i) => `<filter id="f${i}" filterUnits="userSpaceOnUse" x="-12" y="-12" width="40" height="40"><feGaussianBlur stdDeviation="${v[3]}"/></filter>`).join('')
+    + (P.waves.length ? `<clipPath id="c"><rect ${box}/></clipPath>` : '');
+  const waves = P.waves.map(([d, c, lw, , a], i) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${lw}" stroke-linecap="round" opacity="${a}" filter="url(#f${i})"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs>${defs}</defs><rect ${box} fill="url(#g)"/>`
+    + P.rounds.map((_, i) => `<rect ${box} fill="url(#r${i})"/>`).join('')
+    + (waves ? `<g clip-path="url(#c)">${waves}</g>` : '') + '</svg>';
+}
