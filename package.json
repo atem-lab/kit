@@ -1,7 +1,7 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.5.10",
-  "description": "ATEM's shared pieces: the field and its ASCII backdrop, the agent, the mark, tokens and fonts.",
+  "version": "0.6.0",
+  "description": "ATEM's shared pieces: the field and its ASCII backdrop, the agent, the mark, tokens and fonts; prototypes of other backdrops.",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -30,6 +30,10 @@
     "./agent.js": {
       "types": "./src/agent.d.ts",
       "default": "./src/agent.js"
+    },
+    "./prototype.js": {
+      "types": "./src/prototype.d.ts",
+      "default": "./src/prototype.js"
     },
     "./package.json": "./package.json"
   },

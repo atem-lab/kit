@@ -6,6 +6,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 |---|---|
 | `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers. The *what*, not how it's drawn. |
 | `src/backdrop.js` | **The backdrop**: the field printed as ASCII glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
+| `src/prototype.js` | **Prototypes**: three other ways to draw the field than as glyphs (`obsidian`, `aura`, `aurora`). Beside the backdrop, not in its place; being tried out, free to change or go. |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`atem/North Star▮`), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
@@ -13,7 +14,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display. The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the still colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
-| `demo.html` | `npm run demo`: every backdrop option live with its code, the agent's moods, every mark. |
+| `demo.html` | `npm run demo`: every backdrop option live with its code, the prototypes, the agent's moods, every mark. |
 
 Plain ES modules and CSS with TypeScript declarations, no build and no dependencies: they run as they are in a
 browser and in a bundler.
@@ -78,6 +79,37 @@ it needs the uniforms `uTime`, `uStops[FIELD_STOPS]`, `uTint`, `uTintMix`; `#def
 `FIELD_STOPS` (6) and `FIELD_STOP_COUNT`; its own names start with `field` or `FIELD_`). `flow(p)` is the field at
 `uTime`, `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the
 time to draw and, for 30 s after each restart, the time before it to mix in.
+
+## Prototypes
+
+Three other ways to draw the field than as glyphs, to try behind a page or an app. They are beside the backdrop, which
+stays what it is; a prototype may change or go in any version, so a page that uses one says which version it is on.
+
+```js
+import { prototype } from '@atem-lab/kit/prototype.js';
+
+const p = prototype(canvas, { look: 'obsidian' });   // 'obsidian' | 'aura' | 'aurora'
+p.set({ look: 'aurora', brightness: 0.5 });
+p.setTint('#2de2e6', 0.82);  p.setDim(0.5);  p.frame(31);  p.stop();   // as the backdrop's
+```
+
+| Look | What | Its own options |
+|---|---|---|
+| `obsidian` | the field as the relief of a black, polished stone: only the ridges the light catches show, their ends split into colours | `relief` 1.6 · `polish` 28 · `spread` 0.5 |
+| `aura` | the field many times enlarged and blurred: a few big, soft clouds of colour under a matt grain | `size` 3.5 |
+| `aurora` | the aura stretched upward: curtains of light hanging from above, fine rays in them | `stretch` 0.12 · `rays` 0.5 |
+
+Every look takes `theme`, `background`, `colors`, `density`, `scale`, `calm`, `dim`, `fps`, `clock`, `paused`,
+`onFrame` and `adapt` as the backdrop does, and `speed`, `brightness` (as the eye takes it, 0 … 1), `grain` (one speck
+per CSS px, holding still) and `detail` with defaults of its own (`LOOKS`). The field is drawn at `detail` of the canvas
+px and smoothed up, so the soft looks cost little. Its own clock starts 40 s in (the field's first moments are nearly
+empty). There is no mask, no glyph option and no `transparent`.
+
+It holds up as the backdrop does in what a page meets every day: without WebGL the canvas shows the background and
+`onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes a new one after `stop()`, or a
+backdrop; a machine that can't keep up gets half the canvas px, then fewer draws (`quality`). It does not let go of the
+GPU context of a canvas taken out of the page, as the backdrop does: a page that makes and drops many of them should
+keep one canvas.
 
 ## The agent
 
@@ -147,19 +179,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.10
+npm install github:atem-lab/kit#v0.6.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.10        # in the site's repo: fetches the tag into /kit/v0.5.10/
+scripts/kit.sh v0.6.0        # in the site's repo: fetches the tag into /kit/v0.6.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.10/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.6.0/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.10/src/backdrop.js';
+  import { backdrop } from '/kit/v0.6.0/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -170,10 +202,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.10 && git push origin main v0.5.10`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.0 && git push origin main v0.6.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.5.10`, on atem-lab.com `scripts/kit.sh v0.5.10` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.6.0`, on atem-lab.com `scripts/kit.sh v0.6.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -198,6 +230,11 @@ meet another version's.
   first still draws.
 - **Colours**: each one given is a stop, the default ribbon given as colours is the default, any CSS colour reads
   right (named, `rgb()`, `hsl()`, `oklch`, `lab`, `color()`), and what isn't a colour is passed over.
+- **The prototypes**: each look draws in both themes and moves; `set({ look })` changes what is drawn and an unknown
+  look is the default; a canvas starts again after `stop()` and after a backdrop; brightness 0 and dim 0 show nothing
+  and `undefined` is the default again; paused it redraws on `set()` and on a resize; `setTint` leans to a colour and
+  `setDim` stays at 0 or above; without WebGL the background and `onFrame`; it outlives an `onFrame` that throws and
+  gives way when its frames come slow.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a
   transparent canvas the page; with no field nothing is lit.
 - **The fonts**: the name and labels wait for their face, and Inter's fallback has Inter's line height at every size
