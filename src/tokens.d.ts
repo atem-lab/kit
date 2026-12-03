@@ -1,4 +1,4 @@
-export type ProductKey = 'atem' | 'ns' | 'g';
+export type ProductKey = 'atem' | 'ns' | 'orrery';
 export type Product = { name: string; label?: string; slug?: string; ink: string; ramp: string[] | null; face?: 'mono' | 'major' };
 export const colors: {
   black: string; white: string; fg: string; dim: string; line: string;

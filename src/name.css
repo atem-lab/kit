@@ -1,5 +1,5 @@
 /* The name in HTML: atem in Michroma and a blinking block cursor (1:2, a terminal cell). On a product's page, a slash and
-   the product before the cursor, in its own face and colour: data-of="ns" (North Star) or data-of="g" (Orrery).
+   the product before the cursor, in its own face and colour: data-of="ns" (North Star) or data-of="orrery" (Orrery).
    Needs fonts.css (Michroma, JetBrains Mono, Major Mono Display).
 
    <a class="name" href="/"><span class="lab">atem</span><span class="slash"></span></a>
@@ -12,11 +12,12 @@
 .name[data-of] .lab { color: var(--atem-dim, #8a8a8a); transition: color 120ms; }
 .name[data-of]:hover .lab { color: var(--atem-white, #fff); }
 .name[data-of=ns] { --tone: var(--atem-cyan, #2de2e6); }
-.name[data-of=g] { --tone: var(--atem-orrery, #e8264f); }
+.name[data-of=orrery] { --tone: var(--atem-orrery, #e8264f); }
 .name[data-of] .slash, .name[data-of] .of { color: var(--tone); }
 .name[data-of=ns] .of { font: 400 1em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
-.name[data-of=g] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
-/* The block cursor. */
+.name[data-of=orrery] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
+/* The block cursor. Its blink is written here too (as atem-blink in tokens.css, `blink` in tokens.js), so the name needs
+   no tokens.css; `npm run check` fails when the three no longer say the same. */
 .name::after { content: ''; position: relative; top: 0.18em; width: 0.52em; height: 1.04em; margin: -1.04em 0 0 0.06em; background: var(--tone, currentColor); animation: name-blink 1.1s infinite; }
 @keyframes name-blink { 0%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }
 @media (max-width: 360px) { .name { font-size: 20px; } }

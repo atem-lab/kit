@@ -17,5 +17,6 @@
   --atem-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
   --atem-name: 'Michroma', sans-serif;
 }
-/* The cursor's blink: on for 55 % of 1.1 s. */
+/* The cursor's blink: on for 55 % of 1.1 s. name.css has its own copy (name-blink); `npm run check` holds the two and
+   tokens.js to the same. */
 @keyframes atem-blink { 0%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }

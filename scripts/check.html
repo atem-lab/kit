@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="../src/fonts.css">
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../src/fonts.css"><link rel="stylesheet" href="../src/name.css">
 <style>body { margin: 0; } canvas.b { display: block; width: 320px; height: 200px; }</style></head>
 <body><pre id="out">pending</pre>
 <script type="module">
@@ -244,7 +244,7 @@ await check('agent: in a box that is not square', async () => {
 const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
 // The favicon, pixel by pixel: the cursor 8 × 16 at (4, 0), filled edge to edge and nothing round it; in its product's
 // colours (many for ATEM); and favicon.svg the same picture as the canvas draws.
-for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
+for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
   await check(`favicon pixels, ${product}`, async () => {
     const draw = (px) => { const cv = document.createElement('canvas'); cv.width = cv.height = px; mark.icon(cv.getContext('2d'), px, { product }); return cv; };
     for (const px of [16, 32, 48]) {
@@ -303,7 +303,7 @@ for (const product of Object.keys(mark.products)) {
 }
 
 // Each product's colour cursor in its own colours: all of them for ATEM, blues for North Star, reds for Orrery.
-for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
+for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 100;
     mark.icon(cv.getContext('2d'), 100, { product, variant: 'colour', still: true, mode: 'bleed' });
@@ -359,6 +359,60 @@ await check('mark: measuring the name leaves the context as it was', () => {
   ctx.font = '13px serif';
   const w = mark.wordWidth(ctx, { m: 40, product: 'ns' });
   return ctx.font === '13px serif' && w > 0 ? true : `font ${ctx.font}, width ${w}`;
+});
+
+// The products' keys, and the name in HTML (name.css, here without tokens.css, as a page may load it): every product
+// with a label has its rule under its key, so its label and cursor are in the product's own colour and face.
+await check('products: atem, ns, orrery, and name.css knows each by its key', async () => {
+  const keys = Object.keys(mark.products).join(', ');
+  if (keys !== 'atem, ns, orrery') return `the products are ${keys}`;
+  await document.fonts.load('400 20px "Major Mono Display"');
+  const css = (c) => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; };
+  const out = [];
+  for (const [key, P] of Object.entries(mark.products)) {
+    const a = document.createElement('a'); a.className = 'name';
+    if (P.label) a.dataset.of = key;
+    a.innerHTML = '<span class="lab">atem</span><span class="slash"></span>' + (P.label ? '<span class="of"></span>' : '');
+    if (P.label) a.lastChild.textContent = P.label;
+    document.body.append(a);
+    const cursor = getComputedStyle(a, '::after').backgroundColor, of = P.label && getComputedStyle(a.lastChild);
+    if (cursor !== css(P.ink)) out.push(`${key}: the cursor is ${cursor}, not ${P.ink}`);
+    if (of && of.color !== css(P.ink)) out.push(`${key}: the label is ${of.color}, not ${P.ink}`);
+    const face = P.face === 'major' ? 'Major Mono Display' : 'JetBrains Mono';
+    if (of && !of.fontFamily.replace(/["']/g, '').startsWith(face)) out.push(`${key}: the label is in ${of.fontFamily}, not ${face}`);
+    a.remove();
+  }
+  return out.length ? out.join('; ') : true;
+});
+// The blink is written three times: tokens.js (`blink`, for canvases), tokens.css (atem-blink) and name.css (name-blink,
+// its own so the name needs no tokens.css). They must say the same: on for the same share of the same period.
+await check('blink: tokens.js, tokens.css and name.css say the same', async () => {
+  const { blink, blinkOn } = await import('../src/tokens.js');
+  // A sheet read apart from the page, so tokens.css changes nothing here.
+  const sheet = async (file) => { const s = new CSSStyleSheet(); s.replaceSync(await (await fetch(`../src/${file}`)).text()); return [...s.cssRules]; };
+  // The share of the period a blink's keyframes are on: opacity 1 up to it, 0 from it on, with a hard turn.
+  const share = (rules, name) => {
+    const k = rules.find((r) => r instanceof CSSKeyframesRule && r.name === name);
+    if (!k) return `no @keyframes ${name}`;
+    const at = [...k.cssRules].flatMap((r) => r.keyText.split(',').map((p) => [parseFloat(p) / 100, r.style.opacity])).sort((a, b) => a[0] - b[0]);
+    const off = at.findIndex(([, o]) => o === '0');
+    if (off < 1 || at[0][0] !== 0 || at.at(-1)[0] !== 1 || at.some(([, o], i) => o !== (i < off ? '1' : '0'))) return `${name} is not on, then off: ${k.cssText}`;
+    return at[off][0] - at[off - 1][0] <= 0.002 ? at[off][0] : `${name} fades from ${at[off - 1][0]} to ${at[off][0]}`;
+  };
+  const name = await sheet('name.css'), out = [];
+  for (const [file, got] of [['tokens.css atem-blink', share(await sheet('tokens.css'), 'atem-blink')], ['name.css name-blink', share(name, 'name-blink')]]) {
+    if (got !== blink.on) out.push(`${file}: on for ${got}, tokens.js says ${blink.on}`);
+  }
+  const cursor = name.find((r) => r.selectorText === '.name::after');
+  if (!cursor) out.push('name.css has no .name::after');
+  else {
+    const st = cursor.style;
+    if (st.animationName !== 'name-blink' || parseFloat(st.animationDuration) * 1000 !== blink.period || !st.animationDuration.endsWith('s') || st.animationDuration.endsWith('ms') || st.animationIterationCount !== 'infinite') out.push(`name.css: the cursor's animation is ${st.animation}, tokens.js says ${blink.period} ms`);
+  }
+  // blinkOn follows `blink`: on just before the share of the period, off from it on.
+  const turn = blink.period * blink.on;
+  if (!blinkOn(0) || !blinkOn(turn - 1) || blinkOn(turn) || blinkOn(blink.period - 1) || !blinkOn(blink.period)) out.push('blinkOn does not follow blink');
+  return out.length ? out.join('; ') : true;
 });
 
 // Colours: every one given shows as itself; modern CSS colours are read right.

@@ -52,7 +52,7 @@ void main() {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   gl.viewport(0, 0, GW, GH);
 
-  const SEEDS = { atem: 14, ns: 51, g: 88 };
+  const SEEDS = { atem: 14, ns: 51, orrery: 88 };
   const fields = new Map();
   let ft = -1;
   const start = performance.now();
@@ -299,7 +299,7 @@ export function og(ctx, W, H, product = 'atem') {
   if (product === 'atem') {
     ctx.textAlign = 'right';
     ctx.fillStyle = products.ns.ink; ctx.fillText('NORTH STAR', 910, 548);
-    ctx.fillStyle = products.g.ink; ctx.fillText('ORRERY', 1100, 548);
+    ctx.fillStyle = products.orrery.ink; ctx.fillText('ORRERY', 1100, 548);
   }
   ctx.restore();
 }

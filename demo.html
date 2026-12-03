@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>kit</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223.5%22/%3E%3Crect x=%225%22 y=%222%22 width=%226%22 height=%2212%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>kit</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/fonts.css"><link rel="stylesheet" href="src/tokens.css"><link rel="stylesheet" href="src/name.css">
 <style>
   html, body { margin: 0; min-height: 100%; background: #000; color: #fff; font: 13px/1.4 var(--atem-mono); }
@@ -14,20 +14,23 @@
   button { font: inherit; color: inherit; background: none; border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
   button.on { background: #fff; color: #000; }
   pre { margin: 0; white-space: pre-wrap; font-size: 11px; color: #9a9a9a; }
-  .stage { position: relative; display: flex; gap: 40px; align-items: center; padding: 48px 24px; flex-wrap: wrap; }
+  .stage { position: relative; display: flex; gap: 40px; align-items: center; padding: 48px 340px 48px 24px; flex-wrap: wrap; }
   .orb { width: 220px; height: 220px; }
+  #marks { display: flex; flex-direction: column; gap: 14px; }
+  #marks .row { gap: 20px; align-items: center; }
+  #marks canvas { display: block; }
 </style></head>
 <body data-theme="dark">
 <canvas class="field"></canvas>
 <header>
   <a class="name" href="#"><span class="lab">atem</span><span class="slash"></span></a>
   <a class="name" data-of="ns" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">North Star</span></a>
-  <a class="name" data-of="g" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">orrery</span></a>
+  <a class="name" data-of="orrery" href="#"><span class="lab">atem</span><span class="slash"></span><span class="of">orrery</span></a>
 </header>
-<div class="stage"><canvas class="orb"></canvas><div class="row" id="marks"></div></div>
+<div class="stage"><canvas class="orb"></canvas><div id="marks"></div></div>
 <div class="panel" id="panel">
   <div class="row" data-k="theme"><button data-v="dark" class="on">dark</button><button data-v="light">light</button></div>
-  <div class="row" data-k="colors"><button data-v="atem" class="on">ATEM</button><button data-v="ns">North Star</button><button data-v="g">Orrery</button><button data-v="grey">grey</button></div>
+  <div class="row" data-k="colors"><button data-v="atem" class="on">ATEM</button><button data-v="ns">North Star</button><button data-v="orrery">Orrery</button><button data-v="grey">grey</button></div>
   <label>density <input type="range" data-k="density" min="0.3" max="2.2" step="0.05" value="1"><span></span></label>
   <label>ink <input type="range" data-k="ink" min="0.5" max="2.5" step="0.05" value="1.4"><span></span></label>
   <label>gain <input type="range" data-k="gain" min="0.5" max="2.5" step="0.05" value="1.4"><span></span></label>
@@ -47,7 +50,10 @@ import { agent } from './src/agent.js';
 import * as mark from './src/mark.js';
 import { products } from './src/tokens.js';
 
-const RIBBONS = { atem: null, ns: products.ns.ramp, g: products.g.ramp, grey: ['#ffffff', '#8a8a8a'] };
+// The page's favicon is ATEM's, as mark.js draws it.
+document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent(mark.faviconSvg('atem'));
+
+const RIBBONS = { atem: null, ns: products.ns.ramp, orrery: products.orrery.ramp, grey: ['#ffffff', '#8a8a8a'] };
 const field = backdrop(document.querySelector('canvas.field'));
 const orb = agent(document.querySelector('canvas.orb'));
 const chosen = {};
@@ -82,16 +88,39 @@ panel.addEventListener('input', (e) => {
 panel.querySelectorAll('input').forEach((i) => (i.nextElementSibling.textContent = i.value));
 show();
 
-// Every product's mark: solid (blinking) and colour (flowing, never blinking).
-await Promise.all(['400 20px Michroma', '500 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
-const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [];
-for (const p of Object.keys(products)) for (const variant of ['solid', 'colour']) {
-  const c = document.createElement('canvas'); c.width = c.height = 96 * dpr; c.style.width = c.style.height = '96px'; c.style.borderRadius = '22%';
-  host.append(c); all.push({ c, p, variant });
+// Every product's mark. As icons: solid (blinking), colour (flowing, never blinking), the still one as the touch and app
+// icons draw it (the favicon's cursor on a black square), and the favicon alone. Then the name with each cursor: solid,
+// flowing and still.
+await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [], S = 96, M = 32;
+const add = (line, k, p, v, w, h) => {
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; c.title = `${products[p].name}: ${v}`;
+  line.append(c); all.push({ c, ctx: c.getContext('2d'), k, p, v, key: '' });
+};
+const line = () => { const d = document.createElement('div'); d.className = 'row'; host.append(d); return d; };
+for (const p of Object.keys(products)) {
+  const icons = line(), names = line(), probe = document.createElement('canvas').getContext('2d');
+  for (const v of ['solid', 'colour', 'touch icon', 'favicon']) add(icons, 'icon', p, v, S, S);
+  // A name's canvas: its width and a little room, 1.3 m tall with the baseline at m.
+  const w = Math.ceil(mark.wordWidth(probe, { m: M, product: p }) + 0.1 * M);
+  for (const v of ['solid', 'colour', 'still']) add(names, 'word', p, v, w, Math.ceil(1.3 * M));
+}
+// A solid one is drawn again when its blink turns, a flowing one when the field has stepped, a still one once; a name
+// also when the theme changes (dark letters on the light page).
+function draw(o, t) {
+  const solid = o.v === 'solid', on = !solid || mark.blinkOn(t), light = o.k === 'word' && document.body.dataset.theme === 'light';
+  const key = `${on}|${o.v === 'colour' ? mark.tick() : 0}|${light}`;
+  if (key === o.key) return; o.key = key;
+  if (o.k === 'word') {
+    o.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); o.ctx.clearRect(0, 0, o.c.width, o.c.height);
+    mark.word(o.ctx, { m: M, base: M, product: o.p, variant: solid ? 'solid' : 'colour', still: o.v === 'still', on, light });
+  } else if (o.v === 'favicon') mark.icon(o.ctx, o.c.width, { product: o.p });
+  else mark.icon(o.ctx, o.c.width, { product: o.p, variant: o.v === 'touch icon' ? 'fav' : o.v, mode: 'bleed', on });
 }
 (function frame(t) {
   mark.step();
-  for (const o of all) mark.icon(o.c.getContext('2d'), o.c.width, { product: o.p, variant: o.variant, mode: 'bleed', on: mark.blinkOn(t) });
+  for (const o of all) draw(o, t);
   requestAnimationFrame(frame);
 })(0);
 </script>
