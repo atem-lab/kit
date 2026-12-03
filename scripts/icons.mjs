@@ -2,8 +2,8 @@
 // Renders every product's icons and link previews with mark.js in headless Chrome and writes them to a folder:
 //   node scripts/icons.mjs [out-dir]          (default: dist/icons)
 // For each product (ATEM at the root, the others in their slug's folder): favicon.svg, favicon.ico (16, 32, 48),
-// favicon-16/32/48.png, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png, icon-colour-512.png,
-// og.png. Chrome: CHROME=/path/to/chrome, else the usual install places.
+// favicon-16/32/48.png, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png,
+// logo.png and logo-light.png (the name with the still colour cursor, on nothing), og.png. Chrome: CHROME=/path/to/chrome, else the usual install places.
 // Each file is drawn by mark.js, so changing the mark there and running this is all a new icon takes.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';

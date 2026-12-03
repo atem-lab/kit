@@ -1,7 +1,8 @@
 // ATEM's mark: a terminal block cursor (a 1:2 cell). Every product has two:
 //   solid  — the cursor in the product's colour, blinking (white ATEM, cyan North Star, red Orrery);
 //   colour — the cursor filled with the field's colours (field.js), never blinking: all of them for ATEM, the product's
-//            shades for the others (tokens.js `ramp`); flowing, or one frozen frame (`still`) for print and files.
+//            shades for the others (tokens.js `ramp`); flowing, or, held (`still`) for print and files, the favicon's
+//            picture: the one drawn by hand from the same colours.
 //
 //   import * as mark from '@atem-lab/kit/mark.js';
 //   mark.icon(ctx, 32, { product: 'ns' });                                    // a favicon: the cursor alone, in colour
@@ -77,25 +78,18 @@ void main() {
     if (f.tx < 0 || now - f.chosenAt > 2500) {
       let best = -1, bx = 0, by = 0;
       for (let y = 0; y <= GH - SH; y += 6) for (let x = 0; x <= GW - SW; x += 6) { const n = colourful(x, y); if (n > best) { best = n; bx = x; by = y; } }
-      f.score = best;
       if (f.tx < 0) { f.wx = bx; f.wy = by; }
       if (f.tx < 0 || colourful(Math.round(f.wx), Math.round(f.wy)) < best * 0.7) { f.tx = bx; f.ty = by; }
       f.chosenAt = now;
     }
     f.wx += (f.tx - f.wx) * 0.04; f.wy += (f.ty - f.wy) * 0.04;
   }
-  // still: the most colourful of many moments, frozen
-  api.get = (product, still) => {
-    const key = product + (still ? '|still' : '');
-    let f = fields.get(key);
+  api.get = (product) => {
+    let f = fields.get(product);
     if (!f) {
-      f = { data: new Uint8Array(GW * GH * 4), wx: 0, wy: 0, tx: -1, ty: -1, chosenAt: 0, still, seed: SEEDS[product] || 0 };
-      fields.set(key, f);
-      if (still) {
-        let bestT = f.seed, best = -1;
-        for (let t = f.seed; t < f.seed + 150; t += 2.3) { f.tx = -1; render(f, t); if (f.score > best) { best = f.score; bestT = t; } }
-        f.tx = -1; render(f, bestT);
-      } else render(f, f.seed + Math.max(0, ft));
+      f = { data: new Uint8Array(GW * GH * 4), wx: 0, wy: 0, tx: -1, ty: -1, chosenAt: 0, seed: SEEDS[product] || 0 };
+      fields.set(product, f);
+      render(f, f.seed + Math.max(0, ft));
     }
     f.used = true;
     return f;
@@ -104,7 +98,7 @@ void main() {
     const t = Math.floor(((performance.now() - start) / 1000) * FPS) / FPS;
     if (t === ft) return false;
     ft = t; api.tick++;
-    for (const f of fields.values()) { if (f.used && !f.still) render(f, f.seed + t); f.used = false; }
+    for (const f of fields.values()) { if (f.used) render(f, f.seed + t); f.used = false; }
     return true;
   };
   // u, v in 0..1 across the window (v from the top) → sRGB 0..1, pushed to full brightness
@@ -145,12 +139,14 @@ function tone(ramp, r, g, b) {
   return [(a[0] + (c[0] - a[0]) * f) * k, (a[1] + (c[1] - a[1]) * f) * k, (a[2] + (c[2] - a[2]) * f) * k];
 }
 
-// The colour cursor: the window's colours as one smooth wash across the whole rectangle.
+// The colour cursor: the window's colours as one smooth wash across the whole rectangle. A still one is the favicon's
+// picture, so a file, a link preview and a tab all show the same cursor.
 let washCv, washCtx, washImg;
 export function wash(ctx, x, y, w, h, product = 'atem', still = false) {
+  if (still) { favIn(ctx, x, y, w, h, product); return; }
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  const f = field().get(product, still);
+  const f = field().get(product);
   if (!f) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); ctx.restore(); return; }
   if (!washCv) { washCv = document.createElement('canvas'); washCv.width = 12; washCv.height = 24; washCtx = washCv.getContext('2d'); washImg = washCtx.createImageData(12, 24); }
   const ramp = RAMPS[product];
@@ -200,6 +196,14 @@ function fav(ctx, k, product) {
     ctx.stroke(new Path2D(d));
   }
 }
+// The favicon's 8 × 16 laid over a rectangle (1 : 2), whatever the context's scale is.
+function favIn(ctx, x, y, w, h, product) {
+  const [fx, fy, fw, fh] = FAV, m = ctx.getTransform();
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(w / fw, h / fh); ctx.translate(-fx, -fy);
+  fav(ctx, Math.hypot(m.a, m.b) * w / fw, product);
+  ctx.restore();
+}
 
 /**
  * An icon, px device pixels square.
@@ -207,6 +211,7 @@ function fav(ctx, k, product) {
  *                 16, 32 and 48. Always this one picture: `variant`, `still` and `on` change nothing.
  *   mode 'bleed': a full black square (iOS, Android and macOS round the corners themselves), the cursor 44 % tall.
  *                 variant 'fav' is the favicon's picture as the cursor, 62 % tall, so a home screen shows what a tab shows.
+ * variant 'colour' with still: true is the favicon's picture too, at the cursor's usual 44 %.
  * on: false draws the blink's off frame (solid only; the colour cursor never blinks).
  */
 export function icon(ctx, px, { product = 'atem', variant = 'solid', still = false, mode = 'fav', on = true } = {}) {
@@ -219,12 +224,8 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   const [l, t, r, b] = variant === 'fav' ? [34.5, 19, 65.5, 81] : [39, 28, 61, 72];
   const x0 = Math.round(l * k), y0 = Math.round(t * k), x1 = Math.round(r * k), y1 = Math.round(b * k);
   const [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
-  if (variant === 'fav') {
-    // The favicon's 8 × 16 laid over the cursor's rectangle (both 1 : 2).
-    const [fx, fy, fw, fh] = FAV;
-    ctx.translate(x, y); ctx.scale(w / fw, h / fh); ctx.translate(-fx, -fy);
-    fav(ctx, k * w / fw, product);
-  } else if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
+  if (variant === 'fav') favIn(ctx, x, y, w, h, product);
+  else if (variant === 'colour') wash(ctx, x, y, w, h, product, still);
   else if (on) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); }
   ctx.restore();
 }
@@ -256,7 +257,11 @@ function measure(ctx, m, product) {
 }
 /** The name's width at mono size m. */
 export const wordWidth = (ctx, { m, product = 'atem' }) => layout(ctx, m, product).width;
-/** The name, its baseline at `base`. Returns its width. */
+/**
+ * The name, its baseline at `base`. Returns its width. The cursor's top is 0.86 m above the baseline and its foot
+ * 0.18 m below: a canvas `wordWidth` wide and 1.04 m tall, with base 0.86 m, holds the name exactly.
+ * variant 'colour' with still: true is the logo for files: the favicon's cursor after the name.
+ */
 export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid', still = false, on = true, light = false }) {
   const L = layout(ctx, m, product), P = products[product];
   const ink = light ? '#111111' : '#ffffff', toneInk = product === 'atem' ? ink : P.ink;

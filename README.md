@@ -11,7 +11,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display. The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
-| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons and link preview, drawn by `mark.js`. |
+| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the still colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
 | `demo.html` | `npm run demo`: every backdrop option live with its code, the agent's moods, every mark. |
 
@@ -98,7 +98,7 @@ An agent of its own (North Star's mascot, with its moods) builds on the same par
 A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
 
 - **solid**: the cursor in the product's colour, blinking (on 55 % of 1.1 s). ATEM white `#ffffff`, North Star cyan `#2de2e6`, Orrery red `#e8264f`.
-- **colour**: the cursor filled with the field's colours, **never blinking**: all of them for ATEM, shades of blue for North Star, shades of red for Orrery. It flows on screens; `still: true` is one frozen frame for print, files and link previews.
+- **colour**: the cursor filled with the field's colours, **never blinking**: all of them for ATEM, shades of blue for North Star, shades of red for Orrery. It flows on screens; `still: true`, for print, files and link previews, is the favicon's picture (below), so a file shows the cursor a tab shows.
 
 The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `variant: 'fav'` with `mode: 'bleed'`.
 
@@ -115,19 +115,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.5.8
+npm install github:atem-lab/kit#v0.5.9
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.5.8        # in the site's repo: fetches the tag into /kit/v0.5.8/
+scripts/kit.sh v0.5.9        # in the site's repo: fetches the tag into /kit/v0.5.9/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.5.8/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.5.9/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.5.8/src/backdrop.js';
+  import { backdrop } from '/kit/v0.5.9/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -138,10 +138,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.8 && git push origin main v0.5.8`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.5.9 && git push origin main v0.5.9`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.5.8`, on atem-lab.com `scripts/kit.sh v0.5.8` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.5.9`, on atem-lab.com `scripts/kit.sh v0.5.9` (it also points the pages at the
    new folder and removes the old one).
 
 ## Checks
@@ -157,7 +157,7 @@ the same options set every frame draw nothing new; after weeks it moves each ste
 restart no more than usual; colours: each one given is a stop, the default ribbon given as colours is the default, any
 CSS colour reads right (`oklch`, `lab`, `color()`); a mask shows the background or the page;
 the fonts: the name and labels wait for their face, and Inter's fallback has Inter's line height at every size and its width within 2 %, regular and bold (in CI, which installs Liberation Sans; a machine without Arial or a twin skips it); a context the browser took and gave back to a canvas out of the page is let go; colours given anew each frame draw nothing new; the agent draws in both themes and in a box that isn't square; every product's favicon is right to the pixel, edge to
-edge, in its own colours, and its SVG the same picture; each colour cursor is in its own shades (blues, reds, many colours for ATEM), a still one holds still while a
+edge, in its own colours, and its SVG the same picture; each colour cursor is in its own shades (blues, reds, many colours for ATEM), a still one is the favicon's picture (in an icon and after the name) and holds still while a
 flowing one moves; bleed icons are sharp at 180 and 192 px. The pictures go to `dist/check/` (CI keeps them as an
 artifact). `npm run icons` stops rather than draw colour cursors without WebGL.
 

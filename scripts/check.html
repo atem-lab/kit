@@ -284,6 +284,24 @@ await check('colour cursor fills and holds still', async () => {
   return flowA !== flowB ? true : 'the flowing cursor did not move';
 });
 
+// A still colour cursor is the favicon's picture, in an icon and after the name: a file shows the cursor a tab shows.
+for (const product of Object.keys(mark.products)) {
+  await check(`still colour cursor is the favicon's picture, ${product}`, () => {
+    const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv.getContext('2d'); };
+    const differs = (ctx, x, y, w, h, name) => {
+      const f = canvas(h, h); mark.icon(f, h, { product });
+      const p = ctx.getImageData(x, y, w, h).data, q = f.getImageData(h / 4, 0, w, h).data;
+      let sum = 0;
+      for (let i = 0; i < p.length; i++) sum += Math.abs(p[i] - q[i]);
+      return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
+    };
+    const ic = canvas(100, 100); mark.icon(ic, 100, { product, variant: 'colour', still: true, mode: 'bleed' });
+    const m = 50, wd = canvas(900, 60), cx = mark.wordWidth(wd, { m, product }) - 0.52 * m, x = Math.ceil(cx) - cx;
+    mark.word(wd, { m, x, base: 0.86 * m + 4, product, variant: 'colour', still: true });
+    return differs(ic, 39, 28, 22, 44, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
+  });
+}
+
 // Each product's colour cursor in its own colours: all of them for ATEM, blues for North Star, reds for Orrery.
 for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['g', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
