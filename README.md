@@ -179,19 +179,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.6.0
+npm install github:atem-lab/kit#v0.6.1
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.6.0        # in the site's repo: fetches the tag into /kit/v0.6.0/
+scripts/kit.sh v0.6.1        # in the site's repo: fetches the tag into /kit/v0.6.1/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.6.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.6.1/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.6.0/src/backdrop.js';
+  import { backdrop } from '/kit/v0.6.1/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -202,10 +202,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.0 && git push origin main v0.6.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.1 && git push origin main v0.6.1`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.6.0`, on atem-lab.com `scripts/kit.sh v0.6.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.6.1`, on atem-lab.com `scripts/kit.sh v0.6.1` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
