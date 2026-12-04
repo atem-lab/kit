@@ -51,8 +51,11 @@ export const PROTOTYPE_DEFAULTS = {
   fps: 30, clock: null, paused: false, onFrame: null, adapt: true,
 };
 
-// The first pass: the look, at a share of the canvas px. rgb is the colour (linear light), a how much of it shows, kept
-// as the eye takes it (x^1/2.2) so eight bits hold the dark end. uP holds the look's own numbers.
+// Three steps, each on a smaller picture than the next. What costs is the field itself, and the field is smooth: so
+// it is worked out once, on a small picture (FIELD_FS: a, and b where a look needs a second reading); the look is made
+// from that picture at `detail` of the canvas px (LOOK_FS), which is only reading a texture; the last step (SHOW_FS)
+// brings it to every canvas px. uP holds the look's own numbers, uGrow how far the small picture reaches past the
+// screen's edges (so a reading beside an edge finds the field there, not the edge repeated).
 const HEAD = `
 precision highp float;
 varying vec2 vUv;
@@ -67,8 +70,8 @@ uniform float uTintMix;
 uniform float uDensity;
 uniform float uScale;
 uniform float uInk;
-uniform float uSec;
 uniform vec4 uP;
+uniform vec2 uGrow;
 #define FIELD_DENSITY uDensity
 #define FIELD_STOPS ${MAX_STOPS}
 #define FIELD_STOP_COUNT uStopCount
@@ -88,43 +91,108 @@ vec4 two(vec2 z) {
   float t = a.a + b.a;
   return vec4((a.rgb * a.a + b.rgb * b.a) / max(t, 1e-4), min(t, 1.0));
 }
+// A colour (linear light) and how much of it shows, kept as the eye takes it (x^1/2.2) so eight bits hold the dark end.
 void put(vec3 c, float a) { gl_FragColor = vec4(clamp(c, 0.0, 1.0), pow(clamp(a, 0.0, 1.0), 1.0 / 2.2)); }
 `;
-const LOOK_FS = {
-  // The ink is a height; where the slope turns a light toward the eye, a highlight: one per colour, each from a light a
-  // little aside of the last, so a highlight's ends part into colours. Flat ground gives none.
-  obsidian: `
+const FIELD_FS = {
+  obsidian: {
+    // The ink as a height, in sixteen bits over two channels: a slope read from eight would come out in steps.
+    // As many px as the look has: the field has ridges as fine as that, and fewer px break them into beads.
+    a: `
 void main() {
-  float e = 0.004; vec4 w = F(vUv);
-  vec2 g = vec2(F(vUv + vec2(e / uAspect.x, 0.0)).a - w.a, F(vUv + vec2(0.0, e)).a - w.a) / e * uP.x * 0.05;
-  vec3 n = normalize(vec3(-g, 1.0)), c = vec3(0.0);
-  for (int i = 0; i < 3; i++) {
-    vec3 H = normalize(normalize(vec3(-0.5 + (float(i) - 1.0) * uP.z * 0.3, 0.6, 0.6)) + vec3(0.0, 0.0, 1.0));
-    float s = max(pow(max(dot(n, H), 0.0), uP.y) - pow(H.z, uP.y), 0.0) * 2.5;
-    if (i == 0) c.r = s; else if (i == 1) c.g = s; else c.b = s;
-  }
-  c *= mix(vec3(1.0), w.rgb * 1.5, 0.55) * smoothstep(0.0, 0.12, w.a);
-  float a = max(c.r, max(c.g, c.b));
-  put(c / max(a, 1e-4), a);
+  float v = F((vUv - 0.5) * uGrow + 0.5).a * 65535.0, hi = floor(v / 256.0);
+  gl_FragColor = vec4(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0);
 }`,
-  // The field (two places of it) enlarged uP.x times and blurred over five places.
-  aura: `
+    // The colour, which changes slowly: a twelfth of the look's px each way.
+    b: `void main() { gl_FragColor = vec4(clamp(F(vUv).rgb, 0.0, 1.0), 1.0); }`,
+  },
+  // The field (two places of it) enlarged uP.x times.
+  aura: { a: `void main() { vec4 w = two((vUv - 0.5) * uGrow / uP.x + 0.5); put(w.rgb, w.a); }` },
+  aurora: {
+    // The field read along a line that barely rises: every form becomes a tall curtain. Few rows hold it.
+    a: `
 void main() {
-  vec2 z = (vUv - 0.5) / uP.x + 0.5;
-  float r = 0.08 / uP.x; vec2 x = vec2(r / uAspect.x, 0.0), y = vec2(0.0, r);
-  vec4 w = two(z) * 0.4 + (two(z + x) + two(z - x) + two(z + y) + two(z - y)) * 0.15;
+  vec2 uv = (vUv - 0.5) * uGrow + 0.5;
+  vec4 w = two(vec2((uv.x - 0.5) / 1.5 + 0.5, 0.45 + (uv.y - 0.5) * uP.x));
   put(w.rgb, w.a);
 }`,
-  // The field read along a line that barely rises: every form becomes a tall curtain. A second reading, three times as
-  // fast across, is the rays.
+    // The rays: the field along one line, three times as fast across. One row.
+    b: `void main() { float r = smoothstep(0.1, 0.8, F(vec2(vUv.x * 3.4 - 0.2, 0.3)).a); gl_FragColor = vec4(r, r, r, 1.0); }`,
+  },
+};
+const LOOK_HEAD = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uA;
+uniform sampler2D uB;
+uniform vec2 uSizeA;
+uniform vec2 uGrow;
+uniform vec2 uAspect;
+uniform float uSec;
+uniform vec4 uP;
+void put(vec3 c, float a) { gl_FragColor = vec4(clamp(c, 0.0, 1.0), pow(clamp(a, 0.0, 1.0), 1.0 / 2.2)); }
+// The weights of a smooth curve through four neighbours (a cubic B-spline).
+vec4 bs(float f) { float g = 1.0 - f; return vec4(g * g * g, 3.0 * f * f * f - 6.0 * f * f + 4.0, 3.0 * g * g * g - 6.0 * g * g + 4.0, f * f * f) / 6.0; }
+`;
+const LOOK_FS = {
+  // Where the slope of the height turns a light toward the eye, a highlight: one per colour, each from a light a little
+  // aside of the last, so a highlight's ends part into colours. Flat ground gives none. The slope is taken between three
+  // readings of the height, which is why the height is worked out once a px and not three times.
+  obsidian: `
+float height(vec2 ij) { vec4 t = texture2D(uA, (ij + 0.5) / uSizeA); return (t.r * 65280.0 + t.g * 255.0) / 65535.0; }
+// The height at a place of the screen: a smooth surface through the sixteen heights round it.
+float high(vec2 uv) {
+  vec2 q = ((uv - 0.5) / uGrow + 0.5) * uSizeA - 0.5, i = floor(q), f = q - i;
+  vec4 wx = bs(f.x), wy = bs(f.y);
+  float a = 0.0;
+  for (int m = 0; m < 4; m++) for (int n = 0; n < 4; n++) a += wx[m] * wy[n] * height(i + vec2(float(m), float(n)) - 1.0);
+  return a;
+}
+void main() {
+  float e = 0.004, a = high(vUv);
+  vec2 g = vec2(high(vUv + vec2(e / uAspect.x, 0.0)) - a, high(vUv + vec2(0.0, e)) - a) / e * uP.x * 0.05;
+  vec3 n = normalize(vec3(-g, 1.0)), c = vec3(0.0);
+  for (int k = 0; k < 3; k++) {
+    vec3 H = normalize(normalize(vec3(-0.5 + (float(k) - 1.0) * uP.z * 0.3, 0.6, 0.6)) + vec3(0.0, 0.0, 1.0));
+    float s = max(pow(max(dot(n, H), 0.0), uP.y) - pow(H.z, uP.y), 0.0) * 2.5;
+    if (k == 0) c.r = s; else if (k == 1) c.g = s; else c.b = s;
+  }
+  c *= mix(vec3(1.0), texture2D(uB, vUv).rgb * 1.5, 0.55) * smoothstep(0.0, 0.12, a);
+  float top = max(c.r, max(c.g, c.b));
+  put(c / max(top, 1e-4), top);
+}`,
+  // Blurred over five places, each read smoothly (the B-spline, from four readings the GPU blends).
+  aura: `
+vec4 at(vec2 uv) {
+  vec2 q = uv * uSizeA - 0.5, i = floor(q), f = q - i;
+  vec4 wx = bs(f.x), wy = bs(f.y);
+  vec2 g0 = vec2(wx.x + wx.y, wy.x + wy.y), g1 = 1.0 - g0;
+  vec2 h0 = (i - 0.5 + vec2(wx.y, wy.y) / g0) / uSizeA, h1 = (i + 1.5 + vec2(wx.w, wy.w) / g1) / uSizeA;
+  vec4 v = g0.y * (g0.x * texture2D(uA, h0) + g1.x * texture2D(uA, vec2(h1.x, h0.y)))
+         + g1.y * (g0.x * texture2D(uA, vec2(h0.x, h1.y)) + g1.x * texture2D(uA, h1));
+  return vec4(v.rgb, pow(v.a, 2.2));
+}
+void main() {
+  vec2 t = (vUv - 0.5) / uGrow + 0.5, x = vec2(0.08 / uAspect.x, 0.0) / uGrow, y = vec2(0.0, 0.08) / uGrow;
+  vec4 w = at(t) * 0.4 + (at(t + x) + at(t - x) + at(t + y) + at(t - y)) * 0.15;
+  put(w.rgb, w.a);
+}`,
+  // The curtains sway, the rays with them; they hang between a tenth from the bottom and the top.
   aurora: `
 void main() {
   float sway = 0.03 * sin(vUv.y * 5.0 + uSec * 0.3);
-  vec4 w = two(vec2((vUv.x - 0.5) / 1.5 + 0.5 + sway, 0.45 + (vUv.y - 0.5) * uP.x));
-  float rays = 1.0 - uP.y + uP.y * smoothstep(0.1, 0.8, F(vec2(vUv.x * 3.0 + sway * 4.0, 0.3)).a) * 1.6;
+  vec4 w = texture2D(uA, vec2((vUv.x + sway * 1.5 - 0.5) / uGrow.x + 0.5, vUv.y));
+  float rays = 1.0 - uP.y + uP.y * texture2D(uB, vec2((vUv.x * 3.0 + sway * 4.0 + 0.2) / 3.4, 0.5)).r * 1.6;
   float m = smoothstep(0.08, 0.5, vUv.y) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
-  put(w.rgb, w.a * rays * m);
+  put(w.rgb, pow(w.a, 2.2) * rays * m);
 }`,
+};
+// The small pictures of each look, from the look's own size (w × h) and the widest the GPU takes: how far each reaches
+// past the screen, its size, and whether the GPU blends its readings (the packed height is read as it is).
+const FIELDS = {
+  obsidian: (w, h) => ({ grow: [1.02, 1.02], a: [w, h, false], b: [Math.ceil(w / 12), Math.ceil(h / 12), true] }),
+  aura: (w, h) => ({ grow: [1.25, 1.25], a: [Math.ceil(w / 3.2), Math.ceil(h / 3.2), true] }),
+  aurora: (w, h, max) => ({ grow: [1.1, 1], a: [Math.ceil(w * 1.1), Math.ceil(h / 6), true], b: [Math.min(max, Math.ceil(w * 3.4)), 2, true] }),
 };
 
 // The second pass, at every canvas px: the first one smoothed up, the grain, how bright, then lit on the background
@@ -187,22 +255,32 @@ export function prototype(canvas, options = {}) {
     gpu = null;
     if (!gl || gl.isContextLost()) return;
     try {
-      gpu = { looks: {}, show: program(gl, SHOW_FS), buffer: quad(gl), target: gl.createTexture(), fbo: gl.createFramebuffer() };
+      gpu = { looks: {}, show: program(gl, SHOW_FS), buffer: quad(gl), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), grow: [1, 1] };
+      for (const k of ['a', 'b', 'look']) gpu[k] = { texture: gl.createTexture(), fbo: gl.createFramebuffer(), w: 0, h: 0, smooth: null };
       lookProgram();
     } catch (e) {
       free();
       console.warn('@atem-lab/kit: the prototype could not draw, the background shows instead.', e);
       return;
     }
-    tw = th = 0;
     dirty = true;
   }
-  function lookProgram() { return (gpu.looks[o.look] ||= program(gl, HEAD + LOOK_FS[o.look])); }
+  // A look's programs: its small pictures (a, and b where it has one) and the look made from them.
+  function lookProgram() {
+    if (gpu.looks[o.look]) return gpu.looks[o.look];
+    const made = {};
+    try {
+      for (const k in FIELD_FS[o.look]) made[k] = program(gl, HEAD + FIELD_FS[o.look][k]);
+      made.look = program(gl, LOOK_HEAD + LOOK_FS[o.look]);
+    } catch (e) { for (const k in made) gl.deleteProgram(made[k].p); throw e; }
+    return (gpu.looks[o.look] = made);
+  }
   function free() {
     if (!gpu || gl.isContextLost()) { gpu = null; return; }
-    for (const k in gpu.looks) gl.deleteProgram(gpu.looks[k].p);
+    for (const l in gpu.looks) for (const k in gpu.looks[l]) gl.deleteProgram(gpu.looks[l][k].p);
     if (gpu.show) gl.deleteProgram(gpu.show.p);
-    gl.deleteBuffer(gpu.buffer); gl.deleteTexture(gpu.target); gl.deleteFramebuffer(gpu.fbo);
+    gl.deleteBuffer(gpu.buffer);
+    for (const k of ['a', 'b', 'look']) if (gpu[k]) { gl.deleteTexture(gpu[k].texture); gl.deleteFramebuffer(gpu[k].fbo); }
     gpu = null;
   }
   const lost = (e) => { e.preventDefault(); gpu = null; };
@@ -239,7 +317,7 @@ export function prototype(canvas, options = {}) {
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px (half of that on a machine that can't keep up); the
   // look's target is `detail` of it.
-  let tw = 0, th = 0, level = 0;
+  let level = 0;
   const fine = () => (level ? 0.5 : 1);
   const unit = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine();
   function resize() {
@@ -250,19 +328,27 @@ export function prototype(canvas, options = {}) {
     // A look's own detail is said for a screen of 2 canvas px per CSS px: one with fewer draws as many CSS px' worth.
     const detail = Math.min(1, Math.max(0.05, Number.isFinite(o.detail) ? o.detail : (look.detail * 2 * fine()) / dpr));
     const c = Math.max(2, Math.ceil(w * detail)), r = Math.max(2, Math.ceil(h * detail));
-    if (c !== tw || r !== th) {
-      tw = c; th = r;
-      gl.bindTexture(gl.TEXTURE_2D, gpu.target);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gpu.target, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      dirty = true;
-    }
+    const fields = FIELDS[o.look](c, r, gpu.max);
+    gpu.grow = fields.grow;
+    fit(gpu.look, c, r, true);
+    fit(gpu.a, ...fields.a);
+    if (fields.b) fit(gpu.b, ...fields.b);
+  }
+  // A picture to draw into, of this size, its readings blended or not.
+  function fit(t, w, h, smooth) {
+    w = Math.max(2, Math.min(gpu.max, w)); h = Math.max(2, Math.min(gpu.max, h));
+    if (t.w === w && t.h === h && t.smooth === smooth) return;
+    t.w = w; t.h = h; t.smooth = smooth;
+    gl.bindTexture(gl.TEXTURE_2D, t.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    dirty = true;
   }
 
   const tint = { rgb: [1, 1, 1], to: [1, 1, 1], mix: 0, target: 0 };
@@ -270,36 +356,61 @@ export function prototype(canvas, options = {}) {
   function render(t) {
     if (!gpu) return;
     const w = canvas.width, h = canvas.height, light = o.theme === 'light';
-    const { p, u } = lookProgram(), show = gpu.show;
+    const made = lookProgram(), show = gpu.show, clock = fieldClock(t);
+    const numbers = o.look === 'obsidian' ? [own('relief'), Math.max(1, own('polish')), own('spread'), 0]
+      : o.look === 'aura' ? [Math.max(0.1, own('size')), 0, 0, 0]
+      : [Math.max(0.01, own('stretch')), Math.min(1, own('rays')), 0, 0];
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
-    gl.viewport(0, 0, tw, th);
-    gl.useProgram(p);
-    gl.uniform2f(u.uUvScale, 1, 1);
-    const clock = fieldClock(t);
-    gl.uniform1f(u.uTime, clock.time);
-    gl.uniform1f(u.uTimePrev, clock.prev);
-    gl.uniform1f(u.uFade, clock.fade);
-    gl.uniform1f(u.uSec, clock.time);
-    gl.uniform2f(u.uAspect, w / h, 1);
-    gl.uniform3fv(u.uStops, stops);
-    gl.uniform1f(u.uStopCount, stops.length / 3);
-    gl.uniform3fv(u.uTint, tint.rgb);
-    gl.uniform1f(u.uTintMix, tint.mix);
-    gl.uniform1f(u.uDensity, o.density);
-    gl.uniform1f(u.uScale, o.scale);
-    gl.uniform1f(u.uInk, theme.ink);
-    if (o.look === 'obsidian') gl.uniform4f(u.uP, own('relief'), Math.max(1, own('polish')), own('spread'), 0);
-    else if (o.look === 'aura') gl.uniform4f(u.uP, Math.max(0.1, own('size')), 0, 0, 0);
-    else gl.uniform4f(u.uP, Math.max(0.01, own('stretch')), Math.min(1, own('rays')), 0, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // The field, on its small pictures.
+    for (const k of ['a', 'b']) {
+      if (!made[k]) continue;
+      const { p, u } = made[k];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu[k].fbo);
+      gl.viewport(0, 0, gpu[k].w, gpu[k].h);
+      gl.useProgram(p);
+      gl.uniform2f(u.uUvScale, 1, 1);
+      gl.uniform1f(u.uTime, clock.time);
+      gl.uniform1f(u.uTimePrev, clock.prev);
+      gl.uniform1f(u.uFade, clock.fade);
+      gl.uniform2f(u.uAspect, w / h, 1);
+      gl.uniform3fv(u.uStops, stops);
+      gl.uniform1f(u.uStopCount, stops.length / 3);
+      gl.uniform3fv(u.uTint, tint.rgb);
+      gl.uniform1f(u.uTintMix, tint.mix);
+      gl.uniform1f(u.uDensity, o.density);
+      gl.uniform1f(u.uScale, o.scale);
+      gl.uniform1f(u.uInk, theme.ink);
+      gl.uniform4f(u.uP, ...numbers);
+      gl.uniform2f(u.uGrow, ...gpu.grow);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    // The look, from them.
+    {
+      const { p, u } = made.look;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.look.fbo);
+      gl.viewport(0, 0, gpu.look.w, gpu.look.h);
+      gl.useProgram(p);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.b.texture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.a.texture);
+      gl.uniform1i(u.uA, 0);
+      gl.uniform1i(u.uB, 1);
+      gl.uniform2f(u.uUvScale, 1, 1);
+      gl.uniform2f(u.uSizeA, gpu.a.w, gpu.a.h);
+      gl.uniform2f(u.uGrow, ...gpu.grow);
+      gl.uniform2f(u.uAspect, w / h, 1);
+      gl.uniform1f(u.uSec, clock.time);
+      gl.uniform4f(u.uP, ...numbers);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(show.p);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, gpu.target);
+    gl.bindTexture(gl.TEXTURE_2D, gpu.look.texture);
     gl.uniform1i(show.u.uScene, 0);
     gl.uniform2f(show.u.uUvScale, 1, 1);
     gl.uniform2f(show.u.uResolution, w, h);

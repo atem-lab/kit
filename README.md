@@ -101,8 +101,9 @@ p.setTint('#2de2e6', 0.82);  p.setDim(0.5);  p.frame(31);  p.stop();   // as the
 
 Every look takes `theme`, `background`, `colors`, `density`, `scale`, `calm`, `dim`, `fps`, `clock`, `paused`,
 `onFrame` and `adapt` as the backdrop does, and `speed`, `brightness` (as the eye takes it, 0 … 1), `grain` (one speck
-per CSS px, holding still) and `detail` with defaults of its own (`LOOKS`). The field is drawn at `detail` of the canvas
-px and smoothed up, so the soft looks cost little. Its own clock starts 40 s in (the field's first moments are nearly
+per CSS px, holding still) and `detail` with defaults of its own (`LOOKS`). The field itself is what costs, and it is smooth: it is worked
+out once on a small picture, the look is made from that at `detail` of the canvas px, and the last step smooths it up
+to every canvas px. On a 2560 × 1322 screen at 2x a frame takes 2 to 9 ms of the GPU's time. Its own clock starts 40 s in (the field's first moments are nearly
 empty). There is no mask, no glyph option and no `transparent`.
 
 It holds up as the backdrop does in what a page meets every day: without WebGL the canvas shows the background and
@@ -179,19 +180,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.6.1
+npm install github:atem-lab/kit#v0.6.2
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.6.1        # in the site's repo: fetches the tag into /kit/v0.6.1/
+scripts/kit.sh v0.6.2        # in the site's repo: fetches the tag into /kit/v0.6.2/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.6.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.6.2/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.6.1/src/backdrop.js';
+  import { backdrop } from '/kit/v0.6.2/src/backdrop.js';
   backdrop(document.querySelector('canvas.field'));
 </script>
 ```
@@ -202,10 +203,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.1 && git push origin main v0.6.1`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.2 && git push origin main v0.6.2`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.6.1`, on atem-lab.com `scripts/kit.sh v0.6.1` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.6.2`, on atem-lab.com `scripts/kit.sh v0.6.2` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
