@@ -67,3 +67,5 @@ export type Backdrop = {
   stop(): void;
 };
 export function backdrop(canvas: HTMLCanvasElement, options?: BackdropOptions): Backdrop;
+/** The ASCII backdrop by its name, beside obsidian: the same function as backdrop. */
+export const ascii: typeof backdrop;

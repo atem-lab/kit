@@ -1,8 +1,9 @@
 // The ASCII backdrop: ATEM's field (field.js) printed as glyphs, for any page or app. The field is drawn at one texel
 // per cell (9 device px by default), then each screen cell prints a glyph from a ramp by the field's ink, in its colour.
 // Dark glows on black; light prints ink on paper. Everything has a default, so `backdrop(canvas)` is the backdrop.
+// Its name is ascii, beside obsidian (obsidian.js): `ascii` and `backdrop` are the same function.
 //
-//   import { backdrop } from '@atem-lab/kit/backdrop.js';
+//   import { backdrop } from '@atem-lab/kit/backdrop.js';             // or: import { ascii } …
 //   const field = backdrop(canvas);                                  // the canvas is sized by CSS; it follows it
 //   const field = backdrop(canvas, { theme: 'light', density: 1.3, colors: ['#2de2e6', '#3d7bff'] });
 //   field.set({ theme: 'dark' });                                    // change any option later
@@ -496,3 +497,6 @@ export function backdrop(canvas, options = {}) {
   owners.set(canvas, api);
   return api;
 }
+
+/** The ASCII backdrop by its name, beside obsidian: the same function as backdrop. */
+export const ascii = backdrop;

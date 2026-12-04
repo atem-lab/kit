@@ -5,8 +5,10 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | File | What |
 |---|---|
 | `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers. The *what*, not how it's drawn. |
-| `src/backdrop.js` | **The backdrop**: the field printed as ASCII glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
-| `src/prototype.js` | **Prototypes**: three other ways to draw the field than as glyphs (`obsidian`, `aura`, `aurora`). Beside the backdrop, not in its place; being tried out, free to change or go. |
+| `src/backdrop.js` | **The ASCII backdrop** (`ascii`, also `backdrop`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
+| `src/obsidian.js` | **The obsidian backdrop** (`obsidian`): the field as the relief of a black, polished stone; only the ridges the light catches show. The same handle as the ASCII one. |
+| `src/prototype.js` | **Prototypes**: looks being tried out (`aura`). Beside the backdrops, not in their place; free to change or go. |
+| `src/looks.js` | The engine behind obsidian and the prototypes: the field worked out once on a small picture, the look made from it. |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`atem/North Star▮`), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
@@ -14,15 +16,17 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display. The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the still colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
-| `demo.html` | `npm run demo`: every backdrop option live with its code, the prototypes, the agent's moods, every mark. |
+| `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, the prototypes, the agent's moods, every mark. |
 
 Plain ES modules and CSS with TypeScript declarations, no build and no dependencies: they run as they are in a
 browser and in a bundler.
 
-## The backdrop
+## The ASCII backdrop
+
+Its name is `ascii`; `backdrop` is the same function (the name it had first).
 
 ```js
-import { backdrop } from '@atem-lab/kit/backdrop.js';
+import { backdrop } from '@atem-lab/kit/backdrop.js';   // or { ascii }
 
 backdrop(canvas);                                    // the defaults: dark, the full ribbon of colours
 const b = backdrop(canvas, { theme: 'light' });      // ink printed on paper
@@ -80,37 +84,56 @@ it needs the uniforms `uTime`, `uStops[FIELD_STOPS]`, `uTint`, `uTintMix`; `#def
 `uTime`, `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the
 time to draw and, for 30 s after each restart, the time before it to mix in.
 
+## Obsidian
+
+The field as the relief of a black, polished stone: only the ridges the light catches show, their ends split into
+colours. A backdrop beside the ASCII one, with the same handle; leaning to a colour, its highlights take it whole from
+0.8 (a product's row, say: the stone turns that colour).
+
+```js
+import { obsidian } from '@atem-lab/kit/obsidian.js';
+
+const o = obsidian(canvas);                          // the defaults below
+o.set({ speed: 0.3 });  o.setTint('#e8264f', 0.82);  o.setDim(0.5);  o.frame(31);  o.stop();
+```
+
+Its own defaults (`OBSIDIAN`): `density` 0.39 · `speed` 0.57 · `brightness` 0.88 · `relief` 0.8 · `polish` 11 ·
+`spread` 0.5 · `fps` 30 · `grain` 0 · `detail` 0.5. `relief` is how steep the stone is, `polish` how small its
+highlights (higher: finer, sharper), `spread` how far their colours part.
+
 ## Prototypes
 
-Three other ways to draw the field than as glyphs, to try behind a page or an app. They are beside the backdrop, which
-stays what it is; a prototype may change or go in any version, so a page that uses one says which version it is on.
+Looks being tried out behind a page or an app. They are beside the backdrops, which stay what they are; a prototype
+may change or go in any version, so a page that uses one says which version it is on.
 
 ```js
 import { prototype } from '@atem-lab/kit/prototype.js';
 
-const p = prototype(canvas, { look: 'obsidian' });   // 'obsidian' | 'aura' | 'aurora'
-p.set({ look: 'aurora', brightness: 0.5 });
-p.setTint('#2de2e6', 0.82);  p.setDim(0.5);  p.frame(31);  p.stop();   // as the backdrop's
+const p = prototype(canvas, { look: 'aura' });       // the one there is now (PROTOTYPES)
+p.setTint('#2de2e6', 0.82);  p.setDim(0.5);  p.frame(31);  p.stop();   // as the backdrops'
 ```
 
 | Look | What | Its own options |
 |---|---|---|
-| `obsidian` | the field as the relief of a black, polished stone: only the ridges the light catches show, their ends split into colours | `relief` 1.6 · `polish` 28 · `spread` 0.5 |
-| `aura` | the field many times enlarged and blurred: a few big, soft clouds of colour under a matt grain | `size` 3.5 |
-| `aurora` | the aura stretched upward: curtains of light hanging from above, fine rays in them | `stretch` 0.12 · `rays` 0.5 |
+| `aura` | the field many times enlarged and blurred: a few big, soft clouds of colour under a matt grain, dark between them. When the screen goes nearly dark it brings in another, wider place of the field over a few seconds, so it never goes out; while the screen is full it does nothing | `size` 3.5 · `lift` 1 (0: it may go dark) |
 
-Every look takes `theme`, `background`, `colors`, `density`, `scale`, `calm`, `dim`, `fps`, `clock`, `paused`,
-`onFrame` and `adapt` as the backdrop does, and `speed`, `brightness` (as the eye takes it, 0 … 1), `grain` (one speck
-per CSS px, holding still) and `detail` with defaults of its own (`LOOKS`). The field itself is what costs, and it is smooth: it is worked
-out once on a small picture, the look is made from that at `detail` of the canvas px, and the last step smooths it up
-to every canvas px. On a 2560 × 1322 screen at 2x a frame takes 2 to 9 ms of the GPU's time. Its own clock starts 40 s in (the field's first moments are nearly
-empty). There is no mask, no glyph option and no `transparent`.
+## Obsidian and the prototypes alike
 
-It holds up as the backdrop does in what a page meets every day: without WebGL the canvas shows the background and
-`onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes a new one after `stop()`, or a
-backdrop; a machine that can't keep up gets half the canvas px, then fewer draws (`quality`). It does not let go of the
-GPU context of a canvas taken out of the page, as the backdrop does: a page that makes and drops many of them should
-keep one canvas.
+Both are drawn by `looks.js`. Each takes `theme`, `background`, `colors`, `density`, `scale`, `calm`, `dim`, `fps`,
+`clock`, `paused`, `onFrame` and `adapt` as the ASCII backdrop does, and `density`, `speed`, `brightness` (as the eye
+takes it, 0 … 1), `grain` (one speck per CSS px, holding still), `detail` and `fps` with defaults of its own (`LOOKS`).
+`speed` is how fast the flow goes, not how often it steps: the steps come `fps` times a second of the page's time
+(obsidian 30, aura 60), so a slow flow moves less each step, not less often. The field itself is what costs, and it is
+smooth: it is worked out once on a small picture, the look is made from that at `detail` of the canvas px, and the
+last step smooths it up to every canvas px. On a 2560 × 1322 screen at 2x a frame takes 2 to 9 ms of the GPU's time.
+Its own clock starts 40 s in (the field's first moments are nearly empty). There is no mask, no glyph option and no
+`transparent`.
+
+They hold up as the ASCII backdrop does in what a page meets every day: without WebGL the canvas shows the background
+and `onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes a new one after `stop()`, or
+after another backdrop; a machine that can't keep up gets half the canvas px, then fewer draws (`quality`). They do
+not let go of the GPU context of a canvas taken out of the page, as the ASCII backdrop does: a page that makes and
+drops many of them should keep one canvas.
 
 ## The agent
 
@@ -180,20 +203,20 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.6.2
+npm install github:atem-lab/kit#v0.7.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.6.2        # in the site's repo: fetches the tag into /kit/v0.6.2/
+scripts/kit.sh v0.7.0        # in the site's repo: fetches the tag into /kit/v0.7.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.6.2/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.7.0/src/fonts.css">
 <script type="module">
-  import { backdrop } from '/kit/v0.6.2/src/backdrop.js';
-  backdrop(document.querySelector('canvas.field'));
+  import { obsidian } from '/kit/v0.7.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  obsidian(document.querySelector('canvas.field'));
 </script>
 ```
 
@@ -203,10 +226,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.6.2 && git push origin main v0.6.2`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.7.0 && git push origin main v0.7.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.6.2`, on atem-lab.com `scripts/kit.sh v0.6.2` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.7.0`, on atem-lab.com `scripts/kit.sh v0.7.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -231,11 +254,13 @@ meet another version's.
   first still draws.
 - **Colours**: each one given is a stop, the default ribbon given as colours is the default, any CSS colour reads
   right (named, `rgb()`, `hsl()`, `oklch`, `lab`, `color()`), and what isn't a colour is passed over.
-- **The prototypes**: each look draws in both themes and moves; `set({ look })` changes what is drawn and an unknown
-  look is the default; a canvas starts again after `stop()` and after a backdrop; brightness 0 and dim 0 show nothing
-  and `undefined` is the default again; paused it redraws on `set()` and on a resize; `setTint` leans to a colour and
-  `setDim` stays at 0 or above; without WebGL the background and `onFrame`; it outlives an `onFrame` that throws and
-  gives way when its frames come slow.
+- **Obsidian and the prototypes**: each look draws in both themes and moves; `obsidian()` draws only obsidian and
+  `prototype()` only aura, whatever look is asked for; tinted, obsidian's highlights take the colour whole; out of a
+  nearly dark screen the aura lifts, slowly, and with `lift: 0` it stays dark; `set({ look })` changes what is drawn
+  and an unknown look is the default; a canvas starts again after `stop()` and after a backdrop; brightness 0 and dim 0
+  show nothing and `undefined` is the default again; paused it redraws on `set()` and on a resize; `setTint` leans to a
+  colour and `setDim` stays at 0 or above; without WebGL the background and `onFrame`; it outlives an `onFrame` that
+  throws; a slow flow steps as often as a fast one; it gives way when its frames come slow.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a
   transparent canvas the page; with no field nothing is lit.
 - **The fonts**: the name and labels wait for their face, and Inter's fallback has Inter's line height at every size
