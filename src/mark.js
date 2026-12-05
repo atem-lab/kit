@@ -19,12 +19,15 @@ export function wash(ctx, x, y, w, h, product = 'atem') { favIn(ctx, x, y, w, h,
 // ── The favicon: the colour cursor alone, with no ground under it, the whole height of its 16-px grid (8 × 16 at x 4,
 // y 0), so a tab's own colour is its ground and the colours get every pixel there is. A frame of the field is mud at
 // 16 px, so each is drawn by hand from the same colours and never moves: ATEM's a field of all of them (a ground from
-// blue to magenta and three soft rounds), a product's one wave coming down in its ramp's shades. All in the grid's units.
+// blue to magenta and three soft rounds: cyan, green, red), a product's one wave coming down in its ramp's shades. All
+// in the grid's units.
 const FAV = [4, 0, 8, 16];
+// The red of ATEM's lower right corner (a yellow there went orange over the magenta).
+const RED = '#ff1a1a';
 function favParts(product) {
   const ramp = products[product].ramp;
   // rounds: [cx, cy, r, colour], fading out to r. waves: [path, colour, width, blur, opacity], blurred strokes.
-  if (!ramp) return { ground: [colors.blue, colors.magenta], rounds: [[4, 1, 7, colors.cyan], [12, 15, 7, colors.yellow], [12, 5, 4, colors.green]], waves: [] };
+  if (!ramp) return { ground: [colors.blue, colors.magenta], rounds: [[4, 1, 7, colors.cyan], [12, 15, 7, RED], [12, 5, 4, colors.green]], waves: [] };
   return { ground: [ramp[1], ramp[1]], rounds: [], waves: [
     ['M2 17 C6 13 12 15 15 11', ramp[0], 5, 1.4, 0.7],
     ['M1 -1 C4 6 12 2 14 9', ramp[2], 7, 1.3, 1],
