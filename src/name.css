@@ -1,13 +1,17 @@
-/* The name in HTML: atem in Michroma and a blinking block cursor (1:2, a terminal cell). On a product's page, a slash and
-   the product before the cursor, in its own face and colour: data-of="ns" (North Star) or data-of="orrery" (Orrery).
-   Needs fonts.css (Michroma, JetBrains Mono, Major Mono Display).
+/* The name in HTML: ATEM in Mona Sans at its heaviest and widest, and a blinking block cursor standing on its baseline,
+   as tall as the name's em (the home page's slab). On a product's page, ATEM in grey, an upright bar and the product
+   in its own face and colour, then the product's cursor: data-of="ns" (North Star) or data-of="orrery" (Orrery).
+   Needs fonts.css (Mona Sans, JetBrains Mono, Major Mono Display). The font size is the mono size m, as in mark.js.
 
-   <a class="name" href="/"><span class="lab">atem</span><span class="slash"></span></a>
-   <a class="name" data-of="ns" href="/"><span class="lab">atem</span><span class="slash"></span><span class="of">North Star</span></a> */
+   <a class="name" href="/"><span class="lab">ATEM</span><span class="slash"></span></a>
+   <a class="name" data-of="ns" href="/"><span class="lab">ATEM</span><span class="slash"></span><span class="of">North Star</span></a> */
 .name { display: inline-flex; align-items: baseline; font: 500 clamp(24px, 2.37vw, 45px)/1 'JetBrains Mono', ui-monospace, monospace; color: var(--atem-white, #fff); text-decoration: none; white-space: nowrap; }
-.name .lab { font: 400 0.82em/1.22 'Michroma', sans-serif; letter-spacing: -0.04em; }
-.name .slash { position: relative; width: 0.56em; height: 0; }
-.name .slash::before { content: ''; position: absolute; left: calc(50% - 0.05em); top: -0.893em; width: 0.1em; height: 1.045em; background: currentColor; transform: rotate(16deg); }
+.name .lab { font: 900 1.04em/1 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; font-stretch: 125%; letter-spacing: -0.04em; text-transform: uppercase; }
+/* With a product: ATEM's capitals as tall as the label's (Mona Sans 0.729 em, JetBrains Mono 0.741, Major Mono 0.711). */
+.name[data-of=ns] .lab { font-size: 1.016em; }
+.name[data-of=orrery] .lab { font-size: 0.878em; }
+/* The bar between ATEM and the product: upright, as tall as the cursor and level with it. */
+.name .slash { position: relative; top: 0.18em; width: 0.09em; height: 1.04em; margin: -1.04em 0.32em 0; background: currentColor; }
 .name:not([data-of]) .slash { display: none; }
 .name[data-of] .lab { color: var(--atem-dim, #8a8a8a); transition: color 120ms; }
 .name[data-of]:hover .lab { color: var(--atem-white, #fff); }
@@ -16,10 +20,13 @@
 .name[data-of] .slash, .name[data-of] .of { color: var(--tone); }
 .name[data-of=ns] .of { font: 400 1em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
 .name[data-of=orrery] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
-/* The block cursor. Its blink is written here too (as atem-blink in tokens.css, `blink` in tokens.js), so the name needs
-   no tokens.css; `npm run check` fails when the three no longer say the same. */
+/* The block cursor: 0.52 × 1.04 of m. After a product it is a terminal cell (its foot 0.18 m under the baseline);
+   after ATEM alone it stands on the baseline, 0.12 of ATEM's size after it. Its blink is written here too (as
+   atem-blink in tokens.css, `blink` in tokens.js), so the name needs no tokens.css; `npm run check` fails when the three
+   no longer say the same. */
 .name::after { content: ''; position: relative; top: 0.18em; width: 0.52em; height: 1.04em; margin: -1.04em 0 0 0.06em; background: var(--tone, currentColor); animation: name-blink 1.1s infinite; }
+.name:not([data-of])::after { top: 0; margin-left: 0.125em; }
 @keyframes name-blink { 0%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }
 @media (max-width: 360px) { .name { font-size: 20px; } }
 /* The name inside a line of words. */
-.brand { font-family: 'Michroma', sans-serif; font-size: 0.86em; letter-spacing: -0.04em; }
+.brand { font-family: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; font-weight: 900; font-stretch: 125%; letter-spacing: -0.04em; text-transform: uppercase; }

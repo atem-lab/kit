@@ -8,5 +8,5 @@ of service allow on its own site, give no further right.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 
 Third-party parts keep their own licences:
-- The fonts in fonts/ (Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display) are under the SIL Open Font
+- The fonts in fonts/ (JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans) are under the SIL Open Font
   License 1.1; each licence is beside its font (fonts/LICENSE-*.txt).

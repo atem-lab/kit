@@ -23,13 +23,16 @@ export type IconOptions = {
   on?: boolean;
 };
 export type WordOptions = {
-  /** The mono size in px, which everything follows: atem is set at 0.82 m, the cursor is 0.52 m wide and 1.04 m tall. */
+  /**
+   * The mono size in px, which everything follows: the cursor is 0.52 m wide and 1.04 m tall; ATEM alone is set at
+   * 1.04 m, the cursor standing on its baseline; with a product, at the size whose capitals match the label's.
+   */
   m: number;
   /** The left edge of the name. Default 0. */
   x?: number;
   /** The baseline's y. The cursor's top is 0.86 m above it, its foot 0.18 m below. */
   base: number;
-  /** Whose name: atem alone, or atem, a slash and the product's label. Default 'atem'. */
+  /** Whose name: ATEM alone, or ATEM, an upright bar and the product's label. Default 'atem'. */
   product?: ProductKey;
   /** The cursor after the name. solid: the product's colour; colour: filled with the field's colours. Default 'solid'. */
   variant?: 'solid' | 'colour';
@@ -62,7 +65,7 @@ export function icon(ctx: Ctx, px: number, options?: IconOptions): void;
 export function wordWidth(ctx: Ctx, options: { m: number; product?: ProductKey }): number;
 /**
  * The name and its cursor, drawn over what is there (nothing is cleared). Returns its width. A canvas `wordWidth` wide
- * and 1.04 m tall, with base 0.86 m, holds it exactly. Its faces must be loaded first (fonts.css): Michroma, and for a
+ * and 1.04 m tall, with base 0.86 m, holds it exactly. Its faces must be loaded first (fonts.css): Mona Sans, and for a
  * product JetBrains Mono or Major Mono Display.
  */
 export function word(ctx: Ctx, options: WordOptions): number;

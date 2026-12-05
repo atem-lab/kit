@@ -8,10 +8,10 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/backdrop.js` | **The ASCII backdrop** (`ascii`, also `backdrop`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
 | `src/obsidian.js` | **The obsidian backdrop** (`obsidian`): the field as the relief of a black, polished stone; only the ridges the light catches show. The same handle as the ASCII one. |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
-| `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`atem/North Star▮`), the link preview, the favicon SVG. |
+| `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`ATEM▮` in Mona Sans; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
-| `src/fonts.css` · `fonts/` | Michroma, JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
+| `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the still colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
 | `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, the agent's moods, every mark. |
@@ -143,8 +143,8 @@ A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
 ```js
 import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (North Star), 'orrery'
 
-// The name needs its faces first (fonts.css): Michroma; JetBrains Mono for North Star, Major Mono Display for Orrery.
-await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
+// The name needs its faces first (fonts.css): Mona Sans; JetBrains Mono for North Star, Major Mono Display for Orrery.
+await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
 
 mark.icon(ctx, 32, { product: 'ns' });               // a favicon on a 32 × 32 canvas: the colour cursor alone
 mark.icon(ctx, 180, { product: 'ns', variant: 'fav', mode: 'bleed' });   // a touch icon: that cursor on a black square
@@ -187,19 +187,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.9.0
+npm install github:atem-lab/kit#v0.10.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.9.0        # in the site's repo: fetches the tag into /kit/v0.9.0/
+scripts/kit.sh v0.10.0        # in the site's repo: fetches the tag into /kit/v0.10.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.9.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.10.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.9.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.10.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -210,10 +210,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.9.0 && git push origin main v0.9.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.10.0 && git push origin main v0.10.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.9.0`, on atem-lab.com `scripts/kit.sh v0.9.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.10.0`, on atem-lab.com `scripts/kit.sh v0.10.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

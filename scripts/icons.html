@@ -6,7 +6,7 @@ import * as mark from '../src/mark.js';
 try {
 // Without WebGL the colour cursor would quietly come out solid: no icons rather than wrong ones.
 if (!document.createElement('canvas').getContext('webgl')) throw new Error('no WebGL: the colour cursors would be solid');
-await Promise.all(['400 20px Michroma', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const out = {};
 const png = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c.toDataURL('image/png').split(',')[1]; };
 for (const p of Object.keys(mark.products)) {

@@ -17,7 +17,7 @@
   --atem-ease-move: cubic-bezier(0.33, 1, 0.68, 1);
   --atem-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   --atem-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
-  --atem-name: 'Michroma', sans-serif;
+  --atem-name: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; /* at 900, font-stretch 125 %, in capitals */
   --atem-display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif;
 }
 /* The cursor's blink: on for 55 % of 1.1 s. name.css has its own copy (name-blink); `npm run check` holds the two and

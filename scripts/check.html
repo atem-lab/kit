@@ -28,7 +28,7 @@ const { backdrop, THEMES } = await import('../src/backdrop.js');
 const { STOPS, hexLin, stopsFrom } = await import('../src/field.js');
 const mark = await import('../src/mark.js');
 const { drawAgent } = await import('../src/agent.js');
-await Promise.all(['400 20px Michroma', '500 20px "JetBrains Mono"', '700 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
+await Promise.all(['900 20px "Mona Sans"', '500 20px "JetBrains Mono"', '700 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
 
 // Read a canvas back: the share of pixels away from a colour, and the picture.
 const read = (cv) => {
@@ -372,7 +372,7 @@ await check('products: atem, ns, orrery, and name.css knows each by its key', as
   for (const [key, P] of Object.entries(mark.products)) {
     const a = document.createElement('a'); a.className = 'name';
     if (P.label) a.dataset.of = key;
-    a.innerHTML = '<span class="lab">atem</span><span class="slash"></span>' + (P.label ? '<span class="of"></span>' : '');
+    a.innerHTML = '<span class="lab">ATEM</span><span class="slash"></span>' + (P.label ? '<span class="of"></span>' : '');
     if (P.label) a.lastChild.textContent = P.label;
     document.body.append(a);
     const cursor = getComputedStyle(a, '::after').backgroundColor, of = P.label && getComputedStyle(a.lastChild);
@@ -642,7 +642,7 @@ await check('backdrop: the same options every frame draw nothing new', async () 
 
 // Fonts: the name and labels wait for their face; text shows at once in a fallback with Inter's lines.
 await check('fonts: block for the name and labels, swap for Inter', () => {
-  const want = { Michroma: 'block', 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap', 'Mona Sans': 'swap' };
+  const want = { 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap', 'Mona Sans': 'swap' };
   const got = {};
   for (const f of document.fonts) got[f.family.replace(/["']/g, '')] = f.display;
   const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${k} ${got[k]} (not ${v})`);

@@ -23,7 +23,7 @@ export const ease = {
 };
 
 // The products. ink: the solid cursor's colour, and the product's one colour everywhere. ramp: the shades the colour
-// cursor takes from the field (null: all of the field's colours). label: the name after `atem/`, as the site writes it;
+// cursor takes from the field (null: all of the field's colours). label: the name after `ATEM |`, as the site writes it;
 // slug: its address. face: the label's typeface.
 export const products = {
   atem: { name: 'ATEM', ink: colors.white, ramp: null },

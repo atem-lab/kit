@@ -230,8 +230,16 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   ctx.restore();
 }
 
-// The name, as the site sets it: atem in Michroma; for a product a slash and its label in its own face; then the cursor,
-// 0.52 × 1.04 em of the mono size m, on the baseline.
+// The name, as the site sets it: ATEM in Mona Sans at its heaviest and widest; for a product, ATEM in grey, an upright
+// bar and the product's label in its own face; then the cursor, 0.52 × 1.04 of the mono size m. Alone, ATEM is as tall
+// as the cursor (1.04 m) and the cursor stands on its baseline, as the home page's slab does; so that a box 1.04 m tall
+// with `base` at 0.86 m holds either, ATEM alone sits 0.18 m below `base`. With a product ATEM shares the label's
+// baseline, at the size whose capitals stand as tall as the label's.
+// Capitals: Mona Sans 0.729 em, JetBrains Mono 0.741 em, Major Mono Display 0.711 em (of 0.9 m).
+const ATEM = 'ATEM', ATEM_ALONE = 1.04, ATEM_WITH = { mono: 0.741 / 0.729, major: (0.9 * 0.711) / 0.729 }, ATEM_TRACK = -0.04;
+const BAR = { gap: 0.32, w: 0.09 }, ATEM_LEFT = 0.007; // the A's foot reaches 0.007 em left of the pen: started that far in
+const atemFont = (s) => `900 expanded ${s}px "Mona Sans"`;
+const atemSize = (m, product) => (product === 'atem' ? ATEM_ALONE : ATEM_WITH[products[product].face]) * m;
 const productFont = (p, m) => (products[p].face === 'major' ? `400 ${0.9 * m}px "Major Mono Display"` : `400 ${m}px "JetBrains Mono"`);
 const productSpacing = (p, m) => (products[p].face === 'major' ? '0px' : `${-0.045 * m}px`);
 // Measured in the context's own state, put back after (its font and spacing stay the caller's).
@@ -240,18 +248,18 @@ function layout(ctx, m, product) {
   try { return measure(ctx, m, product); } finally { ctx.restore(); }
 }
 function measure(ctx, m, product) {
-  ctx.font = `400 ${0.82 * m}px Michroma`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${-0.04 * 0.82 * m}px`;
-  const atemW = ctx.measureText('atem').width;
+  const s = atemSize(m, product);
+  ctx.font = atemFont(s);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${ATEM_TRACK * s}px`;
+  const atemW = ctx.measureText(ATEM).width + ATEM_LEFT * s;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   let cx = atemW;
-  if (product !== 'atem') {
-    cx += 0.56 * m;
-    ctx.font = productFont(product, m);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
-    cx += ctx.measureText(products[product].label).width;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  }
+  if (product === 'atem') return { atemW, cursorX: cx + 0.12 * s, width: cx + 0.12 * s + 0.52 * m };
+  cx += (2 * BAR.gap + BAR.w) * m;
+  ctx.font = productFont(product, m);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
+  cx += ctx.measureText(products[product].label).width;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   cx += 0.06 * m;
   return { atemW, cursorX: cx, width: cx + 0.52 * m };
 }
@@ -266,17 +274,18 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
   const L = layout(ctx, m, product), P = products[product];
   const ink = light ? '#111111' : '#ffffff', toneInk = product === 'atem' ? ink : P.ink;
   ctx.save();
-  ctx.font = `400 ${0.82 * m}px Michroma`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${-0.04 * 0.82 * m}px`;
+  const s = atemSize(m, product);
+  ctx.font = atemFont(s);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${ATEM_TRACK * s}px`;
   ctx.fillStyle = product === 'atem' ? ink : '#8a8a8a';
-  ctx.fillText('atem', x, base);
+  ctx.fillText(ATEM, x + ATEM_LEFT * s, product === 'atem' ? base + 0.18 * m : base);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   if (product !== 'atem') {
-    ctx.save(); ctx.fillStyle = toneInk; ctx.translate(x + L.atemW + 0.28 * m, base - 0.893 * m + 0.5225 * m); ctx.rotate(16 * Math.PI / 180);
-    ctx.fillRect(-0.05 * m, -0.5225 * m, 0.1 * m, 1.045 * m); ctx.restore();
+    // The bar: upright, as tall as the cursor, in the product's colour.
+    ctx.fillStyle = toneInk; ctx.fillRect(x + L.atemW + BAR.gap * m, base - 0.86 * m, BAR.w * m, 1.04 * m);
     ctx.font = productFont(product, m);
     if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
-    ctx.fillStyle = toneInk; ctx.fillText(P.label, x + L.atemW + 0.56 * m, base);
+    ctx.fillStyle = toneInk; ctx.fillText(P.label, x + L.atemW + (2 * BAR.gap + BAR.w) * m, base);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   const cx = x + L.cursorX, top = base - 0.86 * m, w = 0.52 * m, h = 1.04 * m;
