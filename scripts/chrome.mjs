@@ -21,15 +21,21 @@ export function findChrome() {
   return chrome;
 }
 
-export async function runPage(page, { budget = 8000 } = {}) {
+// A static server for the kit's folder on 127.0.0.1 (port 0: any free one); a folder's path serves its `index`.
+export function serve(port, { index } = {}) {
   const server = createServer(async (req, res) => {
-    const path = join(root, decoded(req.url));
+    let path = join(root, decoded(req.url));
     if (path.includes('\0') || (path !== root && !path.startsWith(root + sep))) { res.writeHead(403).end(); return; }
+    if (index && path.endsWith(sep)) path = join(path, index);
     let body;
     try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(body);
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
+}
+
+export async function runPage(page, { budget = 8000 } = {}) {
+  const server = await serve(0);
   const url = `http://127.0.0.1:${server.address().port}/${page}`;
   // On Linux (CI) there is no GPU: WebGL runs on SwiftShader.
   // SWIFTSHADER=1 does the same anywhere, to see what CI will see.

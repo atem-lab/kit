@@ -2,7 +2,7 @@
 // The kit's checks (scripts/check.html, listed in the README): the modules load; each .d.ts declares the names its
 // module exports; the backdrop, the agent and the mark draw what they should and hold up. Pictures go to dist/check/.
 //   node scripts/check.mjs            (exit 1 on any failure)
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root, runPage } from './chrome.mjs';
 
@@ -19,6 +19,7 @@ for (const [m, names] of Object.entries(exports)) {
 }
 
 const out = join(root, 'dist/check');
+await rm(out, { recursive: true, force: true }); // pictures of checks that are gone go too
 await mkdir(out, { recursive: true });
 for (const [name, b64] of Object.entries(shots)) await writeFile(join(out, name), Buffer.from(b64, 'base64'));
 

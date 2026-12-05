@@ -645,6 +645,21 @@ await check('fonts: block for the name and labels, swap for Inter', () => {
   const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${k} ${got[k]} (not ${v})`);
   return wrong.length ? wrong.join('; ') : true;
 });
+// A letter the Latin file has (Turkish ı, French œ) is drawn from it: the Latin Extended file isn't fetched for it.
+// In a page of its own, so no other check has fetched either file yet.
+await check('fonts: Mona Sans fetches the Latin Extended file only for letters it alone has', async () => {
+  const frame = document.createElement('iframe');
+  frame.srcdoc = `<link rel="stylesheet" href="${new URL('../src/fonts.css', location.href)}"><script>
+    const files = () => [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === 'Mona Sans').map((f) => f.status).join(' ');
+    document.fonts.load('900 20px "Mona Sans"', 'Atahan Kılıç, œuvre, Straße').then(() => { const a = files(); document.fonts.load('900 20px "Mona Sans"', 'ş').then(() => parent.postMessage({ fonts: [a, files()] }, '*')); });
+  <\/script>`;
+  const got = new Promise((r) => addEventListener('message', function on(e) { if (e.data && e.data.fonts) { removeEventListener('message', on); r(e.data.fonts); } }));
+  document.body.append(frame);
+  const [latin, ext] = await got;
+  frame.remove();
+  if (latin !== 'loaded unloaded') return `Latin text left the two files ${latin} (not loaded unloaded)`;
+  return ext === 'loaded loaded' ? true : `ş left them ${ext}`;
+});
 // Mona Sans is one variable face: its Latin and Latin Extended files both load, and its width and weight axes move.
 await check('fonts: Mona Sans, both files and both axes', async () => {
   await document.fonts.load('900 20px "Mona Sans"', 'Aa');
