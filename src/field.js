@@ -1,7 +1,7 @@
 // The field: ATEM's flowing pattern, the one source for everything drawn from it. It is the *what* (at each point and
-// moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (backdrop.js), the
-// colour cursor fills a rectangle with its colours (mark.js), and an app may draw it its own way (a shader of its own
-// with FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
+// moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (backdrop.js),
+// obsidian makes a stone's relief of it (obsidian.js), the colour cursor fills a rectangle with its colours (mark.js),
+// and an app may draw it its own way (a shader of its own with FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
 //
 // Forms come in overlapping generations, about every 9 s: each is born, drifts with the flow, grows denser, then fades
 // while the next rises elsewhere. Its hue follows the flow's folds along a ribbon of colours; now and then a wave is
@@ -22,6 +22,13 @@
 export const RAMP = ' .·:-=+*#%@';
 
 export const STOPS = ['#2de2e6', '#3d7bff', '#ff3d9a', '#ff3d9a', '#ffd23f', '#2de2e6']; // cyan → blue → magenta (held) → yellow → cyan
+
+// The two themes every backdrop has: the page under it and how heavy the field's ink is; weight is the ASCII glyphs'.
+// Light prints ink on paper, where a small glyph leaves most of the cell empty: more ink and a bolder face read alike.
+export const THEMES = {
+  dark: { background: '#000000', ink: 1.4, weight: 500 },
+  light: { background: '#f3f3f3', ink: 1.55, weight: 700 },
+};
 
 // A clock that has run for days as the field takes it: a float32 time steps by 1/16 s after a week, and the forms grow
 // coarse. Every RESTART seconds the field starts again from RESTART seconds back, passing over in FADE seconds: `time`

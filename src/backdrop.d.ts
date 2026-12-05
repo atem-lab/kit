@@ -1,7 +1,7 @@
-export { RAMP } from './field.js';
+import type { Theme } from './field.js';
+export { RAMP, THEMES } from './field.js';
+export type { Theme } from './field.js';
 export const CELL: number;
-export type Theme = 'dark' | 'light';
-export const THEMES: Record<Theme, { background: string; ink: number; weight: number }>;
 export type BackdropOptions = {
   /** dark: glyphs lit on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;

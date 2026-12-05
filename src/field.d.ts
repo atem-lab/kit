@@ -2,7 +2,10 @@
 export const RAMP: string;
 /** The field's colour ribbon: cyan → blue → magenta (held) → yellow → cyan (sRGB hex). */
 export const STOPS: readonly string[];
-/** GLSL ES 1.0 defining `vec4 flow(vec2 p)` (at uTime) and `vec4 fieldFlow(vec2 p, float time)`; needs uniforms uTime, uStops[FIELD_STOPS], uTint, uTintMix declared before it; optional #defines: FIELD_DENSITY (1), FIELD_STOPS (6), FIELD_STOP_COUNT (all of them). Its own names start with field / FIELD_. */
+export type Theme = 'dark' | 'light';
+/** The two themes every backdrop has: the page under it, how heavy the field's ink is, and the ASCII glyphs' weight. */
+export const THEMES: Record<Theme, { background: string; ink: number; weight: number }>;
+/** GLSL ES 1.0 defining `vec4 flow(vec2 p)` (at uTime) and `vec4 fieldFlow(vec2 p, float time)`; needs uniforms uTime, uStops[FIELD_STOPS], uTint, uTintMix declared before it; optional #defines: FIELD_DENSITY (1), FIELD_STOPS (6), FIELD_STOP_COUNT (all of them), FIELD_INK_ONLY (only the ink is read: where there is none, rgb is 0 and the colour isn't worked out). Its own names start with field / FIELD_. */
 export const FIELD_GLSL: string;
 /** A full-screen quad's vertex shader (attribute aPos, varying vUv, uniform uUvScale). */
 export const QUAD_VS: string;

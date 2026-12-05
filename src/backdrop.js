@@ -23,7 +23,7 @@
 //   scale       how big the forms are (2: twice as big)                                                           1
 //   cell        canvas px per glyph cell (the canvas has 1–2 px per CSS px, by the screen)                        9
 //   calm        the share of the top that fades out, so words above stay clear (0: none)                      0.14
-//   dim         how much shows, 0 none … 1 all                                                                    1
+//   dim         how much shows, 0 none … 1 all (at 0 the field isn't worked out: time passing draws nothing)      1
 //   ramp        the glyphs, lightest to heaviest                                                      ' .·:-=+*#%@'
 //   font        the glyphs' face                                                                  'JetBrains Mono'
 //   weight      the glyphs' weight                                                                 dark 500, light 700
@@ -49,15 +49,10 @@
 // onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
 // get a new backdrop after stop() (React mounts twice in development); and a canvas stopped out of the page lets go of
 // its context. An option set to undefined is its default.
-import { FIELD_GLSL, MAX_STOPS, RAMP, STOPS, STOPS_LINEAR, fieldClock, hexLin, program, quad, stopsFrom } from './field.js';
+import { FIELD_GLSL, MAX_STOPS, RAMP, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, program, quad, stopsFrom } from './field.js';
 
-export { RAMP };
+export { RAMP, THEMES };
 export const CELL = 9;
-export const THEMES = {
-  dark: { background: '#000000', ink: 1.4, weight: 500 },
-  // Light prints ink on paper, where a small glyph leaves most of the cell empty: more ink and a bolder face read alike.
-  light: { background: '#f3f3f3', ink: 1.55, weight: 700 },
-};
 export const DEFAULTS = {
   theme: 'dark', colors: STOPS, density: 1, gain: 1.4, saturation: 1, speed: 1, scale: 1, cell: CELL, calm: 0.14, dim: 1,
   ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null, adapt: true,
@@ -178,7 +173,8 @@ export function backdrop(canvas, options = {}) {
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background), weight = theme.weight;
   let dirty = true, stopped = false, gpu = null;
   const gone = released.get(canvas);
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, powerPreference: 'low-power' });
+  // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, depth: false, powerPreference: 'low-power' });
   // A canvas keeps the context it was first given: one made without alpha can't show the page through.
   const alpha = gone ? gone.alpha : gl ? !!(gl.getContextAttributes() || { alpha: true }).alpha : true;
   const transparent = !!options.transparent && alpha;
@@ -319,6 +315,9 @@ export function backdrop(canvas, options = {}) {
   const tint = { rgb: [1, 1, 1], to: [1, 1, 1], mix: 0, target: 0 };
   const dim = { value: 1, target: 1 };
   const mask = { mode: 0, progress: 0 };
+  // Whether the last frame was drawn at dim 0: then every glyph is multiplied by 0, and the screen is the background
+  // (and the mask) whatever the time.
+  let blank = false;
   function render(t) {
     if (!gpu) return;
     const { field, ascii } = gpu;
@@ -326,25 +325,29 @@ export function backdrop(canvas, options = {}) {
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
-    gl.viewport(0, 0, cols, rows);
-    gl.useProgram(field.p);
-    gl.uniform2f(field.u.uUvScale, (cols * cellNow) / w, (rows * cellNow) / h);
-    const clock = fieldClock(t);
-    gl.uniform1f(field.u.uTime, clock.time);
-    gl.uniform1f(field.u.uTimePrev, clock.prev);
-    gl.uniform1f(field.u.uFade, clock.fade);
-    gl.uniform2f(field.u.uAspect, w / h, 1);
-    gl.uniform3fv(field.u.uStops, stops);
-    gl.uniform1f(field.u.uStopCount, stops.length / 3);
-    gl.uniform1f(field.u.uInk, o.ink ?? theme.ink);
-    gl.uniform3fv(field.u.uTint, tint.rgb);
-    gl.uniform1f(field.u.uTintMix, tint.mix);
-    gl.uniform1f(field.u.uDensity, o.density);
-    gl.uniform1f(field.u.uScale, o.scale);
-    gl.uniform1f(field.u.uCalm, o.calm);
-    if (o.field) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    // At dim 0 the field isn't worked out: nothing of it would show.
+    blank = dim.value === 0;
+    if (!blank) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
+      gl.viewport(0, 0, cols, rows);
+      gl.useProgram(field.p);
+      gl.uniform2f(field.u.uUvScale, (cols * cellNow) / w, (rows * cellNow) / h);
+      const clock = fieldClock(t);
+      gl.uniform1f(field.u.uTime, clock.time);
+      gl.uniform1f(field.u.uTimePrev, clock.prev);
+      gl.uniform1f(field.u.uFade, clock.fade);
+      gl.uniform2f(field.u.uAspect, w / h, 1);
+      gl.uniform3fv(field.u.uStops, stops);
+      gl.uniform1f(field.u.uStopCount, stops.length / 3);
+      gl.uniform1f(field.u.uInk, o.ink ?? theme.ink);
+      gl.uniform3fv(field.u.uTint, tint.rgb);
+      gl.uniform1f(field.u.uTintMix, tint.mix);
+      gl.uniform1f(field.u.uDensity, o.density);
+      gl.uniform1f(field.u.uScale, o.scale);
+      gl.uniform1f(field.u.uCalm, o.calm);
+      if (o.field) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(ascii.p);
@@ -427,7 +430,9 @@ export function backdrop(canvas, options = {}) {
     if (!o.paused) flowed += (dt / 1000) * o.speed;
     const outside = typeof o.clock === 'function' ? o.clock() : NaN;
     const t = o.paused ? last : Number.isFinite(outside) ? outside : Math.floor(flowed * o.fps) / o.fps;
-    if ((t !== last || dirty) && (level < 2 || at - drawnAt >= 1000 / SPARSE_FPS)) { last = t; dirty = false; drew = !!gpu; drawnAt = at; render(t); }
+    // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
+    const due = dirty || (t !== last && !(blank && dim.value === 0));
+    if (due && (level < 2 || at - drawnAt >= 1000 / SPARSE_FPS)) { last = t; dirty = false; drew = !!gpu; drawnAt = at; render(t); }
     raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);

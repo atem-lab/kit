@@ -21,7 +21,7 @@ const frames = async (n = 3) => {
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'looks', 'obsidian', 'prototype']) {
+for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'obsidian']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { backdrop, THEMES } = await import('../src/backdrop.js');
@@ -689,48 +689,41 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   return out.length ? out.join('; ') : true;
 });
 
-// The looks (looks.js, behind obsidian.js and prototype.js): each draws in both themes, moves, and holds up as far as
-// it says it does. `prototype` here is the engine with every look (obsidian its default), as the modules use it.
+// Obsidian: it draws in both themes, moves, and holds up as far as it says it does.
 {
-  const { look: prototype, LOOKS } = await import('../src/looks.js');
   const { obsidian } = await import('../src/obsidian.js');
-  const { prototype: aura } = await import('../src/prototype.js');
-  // A frame of a look, read back. A look may leave a moment nearly empty (the aura shows a small part of the field,
-  // many times enlarged): `at` are the moments tried, the first that shows is the one returned.
-  async function protoShot(name, options, at = [31, 64, 100, 140]) {
+  // A frame, read back: `at` are the moments tried, the first that shows is the one returned.
+  async function obsidianShot(name, options, at = [31, 64, 100, 140]) {
     const cv = fresh();
-    const p = prototype(cv, { paused: true, ...options });
+    const p = obsidian(cv, { paused: true, ...options });
     const bg = rgb(options.background || THEMES[options.theme || 'dark'].background);
     let data, url, share = 0, t = at[0];
     for (t of at) { p.frame(t); ({ data, url } = read(cv)); share = away(data, bg); if (share > MIN) break; }
     const webgl = p.webgl;
     p.stop(); cv.remove();
-    if (name) shots[`prototype-${name}.png`] = url.split(',')[1];
+    if (name) shots[`obsidian-${name}.png`] = url.split(',')[1];
     return { data, share, t, webgl };
   }
-  for (const look of Object.keys(LOOKS)) {
-    for (const theme of ['dark', 'light']) {
-      await check(`prototype draws: ${look}, ${theme}`, async () => {
-        const { share, webgl } = await protoShot(`${look}-${theme}`, { look, theme });
-        return webgl && share > MIN ? true : `webgl ${webgl}, light on ${(share * 100).toFixed(2)}% of the picture`;
-      });
-    }
-    await check(`prototype: ${look} moves`, async () => {
-      const a = await protoShot('', { look });
-      const b = await protoShot('', { look }, [a.t + 9]);
-      return !same(a.data, b.data) ? true : `the frames at ${a.t} s and ${a.t + 9} s are the same`;
+  for (const theme of ['dark', 'light']) {
+    await check(`obsidian draws, ${theme}`, async () => {
+      const { share, webgl } = await obsidianShot(theme, { theme });
+      return webgl && share > MIN ? true : `webgl ${webgl}, light on ${(share * 100).toFixed(2)}% of the picture`;
     });
   }
-  await check('obsidian() draws only obsidian and prototype() only aura, whatever look is asked for', async () => {
-    const cv = fresh();
-    const o = obsidian(cv, { paused: true, look: 'aura', calm: 0 });
-    o.frame(64); const a = read(cv).data, oLook = o.options.look;
-    o.set({ look: 'aura' }); o.frame(64); const b = read(cv).data, oAfter = o.options.look;
-    o.stop();
-    const p = aura(cv, { paused: true, look: 'obsidian' }), pLook = p.options.look;
-    p.stop(); cv.remove();
-    if (oLook !== 'obsidian' || oAfter !== 'obsidian' || !same(a, b)) return `obsidian() drew ${oLook}, then ${oAfter}`;
-    return pLook === 'aura' ? true : `prototype() drew ${pLook}`;
+  await check('obsidian moves', async () => {
+    const a = await obsidianShot('', {});
+    const b = await obsidianShot('', {}, [a.t + 9]);
+    return !same(a.data, b.data) ? true : `the frames at ${a.t} s and ${a.t + 9} s are the same`;
+  });
+  // The home page loads obsidian.js alone: it brings field.js and nothing else (not the ASCII backdrop's module).
+  await check('obsidian: its module needs field.js and nothing else', async () => {
+    const frame = document.createElement('iframe');
+    frame.srcdoc = `<script type="module">import('${new URL('../src/obsidian.js', location.href)}').then(() => parent.postMessage('obsidian loaded', '*'));<\/script>`;
+    const loaded = new Promise((r) => addEventListener('message', function on(e) { if (e.data === 'obsidian loaded') { removeEventListener('message', on); r(); } }));
+    document.body.append(frame); await loaded;
+    const files = frame.contentWindow.performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).sort();
+    frame.remove();
+    return files.join(', ') === 'field.js, obsidian.js' ? true : `it loads ${files.join(', ')}`;
   });
   await check('obsidian: leaning to a colour, its highlights take it whole', async () => {
     const cv = fresh();
@@ -744,70 +737,34 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     return r > 0 && r > g * 8 && r > b * 8 ? true : `tinted red at 0.82 it is ${[r, g, b]}`;
   });
-  await check('aura: out of a nearly dark screen it lifts, slowly; with lift 0 it stays dark', async () => {
-    // A field with almost no forms (density 0.1): the lift rises over a few seconds of the field's time and more shows.
-    const run = async (lift) => {
-      const cv = fresh();
-      const p = aura(cv, { paused: true, density: 0.1, grain: 0, calm: 0, lift });
-      let first = 0, last = 0, after1 = 0;
-      for (let t = 60; t <= 72; t += 0.5) {
-        p.frame(t); const d = read(cv).data;
-        let share = 0; for (let i = 0; i < d.length; i += 4) share += (d[i] + d[i + 1] + d[i + 2]) / 765;
-        share /= d.length / 4; // how bright, on average
-        if (t === 60) first = share;
-        if (t === 61) after1 = p.lift.value;
-        last = share;
-      }
-      const value = p.lift.value;
-      p.stop(); cv.remove();
-      return { first, last, value, after1 };
-    };
-    const on = await run(undefined), off = await run(0);
-    if (off.value !== 0) return `lift 0 lifted to ${off.value}`;
-    if (!(on.after1 < 0.9)) return `the lift jumped to ${on.after1} in a second of the field's time`;
-    return on.value > 0.5 && on.last > off.last * 1.3 ? true : `lift ${on.value.toFixed(2)}; brightness ${on.last.toFixed(4)} lifted, ${off.last.toFixed(4)} not`;
-  });
-  await check('on a 2x screen the aura draws 1 canvas px per CSS px, obsidian 2', async () => {
+  await check('obsidian: on a 2x screen it draws 2 canvas px per CSS px', async () => {
     const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 });
     try {
       const cv = fresh();
-      const p = aura(cv, { adapt: false }); await frames(2);
-      const auraPx = cv.width / cv.clientWidth; p.stop();
       const o = obsidian(cv, { adapt: false }); await frames(2);
-      const obsidianPx = cv.width / cv.clientWidth; o.stop(); cv.remove();
-      return auraPx === 1 && obsidianPx === 2 ? true : `aura ${auraPx}, obsidian ${obsidianPx} canvas px per CSS px`;
+      const px = cv.width / cv.clientWidth; o.stop(); cv.remove();
+      return px === 2 ? true : `${px} canvas px per CSS px`;
     } finally { if (real) Object.defineProperty(window, 'devicePixelRatio', real); else delete window.devicePixelRatio; }
   });
-  await check('prototype: set({ look }) changes what is drawn, and an unknown look is the default', async () => {
+  await check('obsidian: a canvas starts again after stop(), and after an ASCII backdrop', async () => {
     const cv = fresh();
-    const p = prototype(cv, { paused: true, look: 'obsidian', calm: 0 });
-    p.frame(64); const a = read(cv).data;
-    p.set({ look: 'aura' }); p.frame(64); const b = read(cv).data;
-    p.set({ look: 'no such look' }); p.frame(64); const c = read(cv).data;
-    const named = p.options.look;
-    p.stop(); cv.remove();
-    if (same(a, b)) return 'obsidian and aura drew the same';
-    return named === 'obsidian' && same(a, c) ? true : `an unknown look is ${named}`;
-  });
-  await check('prototype: a canvas starts again after stop(), and after a backdrop', async () => {
-    const cv = fresh();
-    prototype(cv, { paused: true }).stop();
-    const p = prototype(cv, { paused: true });
+    obsidian(cv, { paused: true }).stop();
+    const p = obsidian(cv, { paused: true });
     p.frame(64);
     const share = lit(read(cv).data, [0, 0, 0]), webgl = p.webgl;
     p.stop();
     backdrop(cv, { paused: true }).stop();
-    const q = prototype(cv, { paused: true });
+    const q = obsidian(cv, { paused: true });
     q.frame(64);
     const after = lit(read(cv).data, [0, 0, 0]), webglAfter = q.webgl;
     q.stop(); cv.remove();
     if (!(webgl && share > MIN)) return `after stop(): webgl ${webgl}, light on ${share}`;
     return webglAfter && after > MIN ? true : `after a backdrop: webgl ${webglAfter}, light on ${after}`;
   });
-  await check('prototype: brightness 0 and dim 0 show nothing; undefined is the default again', async () => {
+  await check('obsidian: brightness 0 and dim 0 show nothing; undefined is the default again', async () => {
     const cv = fresh();
-    const p = prototype(cv, { paused: true, brightness: 0 });
+    const p = obsidian(cv, { paused: true, brightness: 0 });
     p.frame(64); const dark = lit(read(cv).data, [0, 0, 0]);
     p.set({ brightness: undefined }); p.frame(64); const back = lit(read(cv).data, [0, 0, 0]);
     p.set({ dim: 0 }); p.frame(64); const dimmed = lit(read(cv).data, [0, 0, 0]);
@@ -815,9 +772,9 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     p.stop(); cv.remove();
     return dark === 0 && dimmed === 0 && back > MIN && again > MIN ? true : `brightness 0: ${dark}, undefined: ${back}, dim 0: ${dimmed}, undefined: ${again}`;
   });
-  await check('prototype: paused redraws on set() and on a resize', async () => {
+  await check('obsidian: paused redraws on set() and on a resize', async () => {
     const cv = fresh();
-    const p = prototype(cv, { paused: true });
+    const p = obsidian(cv, { paused: true });
     p.frame(64); await frames();
     p.set({ theme: 'light' }); await frames(1);
     const corner = [...read(cv).data.slice(0, 3)];
@@ -830,9 +787,9 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     if (corner[0] < 215) return `the corner is ${corner} after set({ theme: 'light' })`;
     return width === 330 && after > MIN ? true : `after a resize to ${width}: light on ${after}`;
   });
-  await check('prototype: setTint leans to a colour, setDim eases and stays at 0 or above', async () => {
+  await check('obsidian: setTint leans to a colour, setDim eases and stays at 0 or above', async () => {
     const cv = fresh();
-    const p = prototype(cv, { fps: 1000, look: 'aura', grain: 0, speed: 0, clock: () => 64 });
+    const p = obsidian(cv, { fps: 1000, speed: 0, clock: () => 64 });
     await frames(3);
     const mean = (d) => { let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } return [r, g, b]; };
     const before = mean(await redrawn(p, cv));
@@ -846,47 +803,60 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     if (!(red[0] > red[1] * 3 && red[0] > red[2] * 3)) return `tinted red it is ${red}, before ${before}`;
     return dim === 0 && gone === 0 ? true : `setDim(-3): dim ${dim}, light on ${gone}`;
   });
-  await check('prototype: without WebGL, the background and onFrame', async () => {
+  await check('obsidian: without WebGL, the background and onFrame', async () => {
     const cv = fresh(); cv.getContext('2d'); // a canvas that can't have WebGL any more
     let n = 0;
-    const p = prototype(cv, { theme: 'light', onFrame: () => n++ });
+    const p = obsidian(cv, { theme: 'light', onFrame: () => n++ });
     await frames(4);
     const bg = cv.style.background, webgl = p.webgl;
     p.stop(); cv.remove();
     return !webgl && n >= 3 && /243/.test(getComputedStyle(Object.assign(document.createElement('i'), { style: `color: ${bg}` })).color || bg) ? true : `webgl ${webgl}, onFrame ${n}, background ${bg}`;
   });
-  await check('prototype: outlives an onFrame that throws', async () => {
+  await check('obsidian: outlives an onFrame that throws', async () => {
     const cv = fresh();
     let n = 0;
     const quiet = (e) => e.preventDefault();
     addEventListener('error', quiet);
-    const p = prototype(cv, { onFrame: () => { n++; throw new Error('a hook that throws'); } });
+    const p = obsidian(cv, { onFrame: () => { n++; throw new Error('a hook that throws'); } });
     await frames(4); await sleep(20);
     removeEventListener('error', quiet);
     p.stop(); cv.remove();
     return n >= 3 ? true : `onFrame ran ${n} times`;
   });
-  await check('prototype: a slow flow steps as often as a fast one (speed slows the flow, not the frames)', async () => {
+  // Counts the draws a backdrop makes on its canvas's context while `run` runs.
+  const counting = async (cv, run) => {
+    const gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), draw = gl.drawArrays;
+    let n = 0;
+    gl.drawArrays = function (...a) { n++; return draw.apply(this, a); };
+    try { await run(); } finally { gl.drawArrays = draw; }
+    return n;
+  };
+  await check('obsidian: a slow flow steps as often as a fast one (speed slows the flow, not the frames)', async () => {
     // A second of a 120 Hz screen, at fps 30: as many frames drawn at speed 0.1 as at 1.
     const drawn = async (speed) => {
       const cv = fresh();
-      const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
-      const p = prototype(cv, { look: 'obsidian', fps: 30, speed });
+      const p = obsidian(cv, { fps: 30, speed });
       await frames(2);
-      const real = performance.now, draw = gl.drawArrays;
-      let fake = real.call(performance), n = 0;
-      performance.now = () => (fake += 1000 / 120);
-      gl.drawArrays = function (...a) { n++; return draw.apply(this, a); };
-      try { await frames(120); } finally { performance.now = real; gl.drawArrays = draw; }
+      const real = performance.now;
+      let fake = real.call(performance);
+      const n = await counting(cv, async () => { performance.now = () => (fake += 1000 / 120); try { await frames(120); } finally { performance.now = real; } });
       p.stop(); cv.remove();
-      return n / 4; // four passes a frame: the height, the colour, the look, the screen
+      return n / 4; // four passes a frame: the height, the colour, the stone, the screen
     };
     const fast = await drawn(1), slow = await drawn(0.1);
     return fast >= 25 && Math.abs(slow - fast) <= 2 ? true : `${fast} frames a second at speed 1, ${slow} at 0.1`;
   });
-  await check('prototype: gives way when its frames come slow, and not when told not to', async () => {
+  await check('obsidian: the same options every frame draw nothing new', async () => {
     const cv = fresh();
-    const p = prototype(cv, { fps: 1000 });
+    const o = obsidian(cv, { clock: () => 70, onFrame: (ob) => ob.set({ fps: 0, density: 0.39, dim: 1, theme: 'dark', colors: ['#ff0000', '#00ff88'] }) });
+    await frames(3);
+    const n = await counting(cv, () => frames(6));
+    o.stop(); cv.remove();
+    return n === 0 ? true : `${n} draws in 6 frames`;
+  });
+  await check('obsidian: gives way when its frames come slow, and not when told not to', async () => {
+    const cv = fresh();
+    const p = obsidian(cv, { fps: 1000 });
     await frames(2);
     const full = cv.width, real = performance.now;
     let fake = real.call(performance);
@@ -902,6 +872,36 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     p.stop(); cv.remove();
     return coarse === 0.5 && half === Math.round(full / 2) && sparse === 0.25 && back === full ? true : `quality ${coarse} then ${sparse}, width ${full} → ${half} → ${back}`;
   });
+  // At dim 0 the screen is the background whatever the time: time passing draws nothing, and nothing of the field is
+  // worked out; a dim above 0 draws again. The same for the ASCII backdrop, its mask still drawn.
+  for (const [name, make, passes] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 }), 4], ['backdrop', (cv) => backdrop(cv, { fps: 1000 }), 2]]) {
+    await check(`${name}: at dim 0 time passing draws nothing, and the background shows`, async () => {
+      const cv = fresh(), b = make(cv);
+      await frames(3);
+      b.setDim(0); await sleep(1500); await frames(3);
+      const idle = await counting(cv, () => frames(10));
+      const bg = await redrawn(b, cv), shown = lit(bg, [0, 0, 0]);
+      const once = await counting(cv, () => b.frame(80)); // a frame asked for at dim 0: the screen alone
+      let mask = 0;
+      if (b.setMask) mask = await counting(cv, async () => { b.setMask('revealing', 0.5); await frames(2); });
+      b.setDim(1); await sleep(400);
+      const back = await counting(cv, () => frames(3));
+      b.stop(); cv.remove();
+      if (idle) return `${idle} draws in 10 frames at dim 0`;
+      if (shown) return `at dim 0 ${shown} of the picture is not the background`;
+      if (once !== 1) return `a frame at dim 0 made ${once} draws, not 1 (the screen alone)`;
+      if (b.setMask && mask !== 1) return `a mask at dim 0 made ${mask} draws, not 1`;
+      return back >= passes ? true : `back at dim 1: ${back} draws in 3 frames`;
+    });
+  }
+  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+    await check(`${name}: no depth buffer`, () => {
+      const cv = fresh(), b = make(cv, { paused: true });
+      const depth = cv.getContext('webgl').getContextAttributes().depth;
+      b.stop(); cv.remove();
+      return depth === false ? true : `the context has depth: ${depth}`;
+    });
+  }
 }
 
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });

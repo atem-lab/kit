@@ -1,7 +1,7 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.8.0",
-  "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian), the agent, the mark, tokens and fonts; prototypes of other backdrops.",
+  "version": "0.9.0",
+  "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian), the agent, the mark, tokens and fonts.",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -34,14 +34,6 @@
     "./obsidian.js": {
       "types": "./src/obsidian.d.ts",
       "default": "./src/obsidian.js"
-    },
-    "./looks.js": {
-      "types": "./src/looks.d.ts",
-      "default": "./src/looks.js"
-    },
-    "./prototype.js": {
-      "types": "./src/prototype.d.ts",
-      "default": "./src/prototype.js"
     },
     "./package.json": "./package.json"
   },
