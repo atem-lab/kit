@@ -49,7 +49,7 @@ import { THEMES } from './backdrop.js';
 /** Each look's own defaults; an option left out, or undefined, takes them. */
 export const LOOKS = {
   obsidian: { density: 0.39, speed: 0.57, brightness: 0.88, grain: 0, detail: 0.5, fps: 30, relief: 0.8, polish: 11, spread: 0.5 },
-  aura: { density: 1, speed: 0.3, brightness: 0.55, grain: 0.15, detail: 0.2, fps: 60, size: 3.5, lift: 1 },
+  aura: { density: 1, speed: 0.3, brightness: 0.55, grain: 0.15, detail: 0.2, fps: 60, size: 3.5, lift: 1, unit: 1 },
 };
 /** What every look shares; look is the first of those the module offers. */
 export const LOOK_DEFAULTS = {
@@ -286,7 +286,8 @@ export function look(canvas, options = {}, looks = Object.keys(LOOKS)) {
     if (gpu.looks[o.look]) return gpu.looks[o.look];
     const made = {};
     try {
-      for (const k in FIELD_FS[o.look]) made[k] = program(gl, HEAD + FIELD_FS[o.look][k]);
+      // Obsidian's height reads only the field's ink: the field skips its colour where there is none.
+      for (const k in FIELD_FS[o.look]) made[k] = program(gl, (o.look === 'obsidian' && k === 'a' ? '#define FIELD_INK_ONLY\n' : '') + HEAD + FIELD_FS[o.look][k]);
       made.look = program(gl, LOOK_HEAD + LOOK_FS[o.look]);
     } catch (e) { for (const k in made) gl.deleteProgram(made[k].p); throw e; }
     return (gpu.looks[o.look] = made);
@@ -333,10 +334,11 @@ export function look(canvas, options = {}, looks = Object.keys(LOOKS)) {
   }
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px (half of that on a machine that can't keep up); the
-  // look's target is `detail` of it.
+  // look's target is `detail` of it. A look with nothing finer than a CSS px (the aura, `unit` 1) has at most 1: the
+  // browser smooths it up as the last step would, and the GPU fills a quarter of the px.
   let level = 0;
   const fine = () => (level ? 0.5 : 1);
-  const unit = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine();
+  const unit = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), look.unit || 2) * fine();
   function resize() {
     const dpr = unit();
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));

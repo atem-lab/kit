@@ -13,7 +13,10 @@
 // clock running for days is handed to it through fieldClock() (below).
 // Optional, #defined before it: FIELD_DENSITY <float expr> widens (>1) or narrows (<1) the forms, 1 (the default) is
 // exactly the original field; FIELD_STOPS <int> is the size of uStops (6), FIELD_STOP_COUNT <float expr> how many of
-// them the ribbon runs through (all). Its own names start with field / FIELD_, so they don't meet a shader's own.
+// them the ribbon runs through (all); FIELD_INK_ONLY (no value) for a shader that reads only the ink: where there is
+// none, rgb is 0 and the colour isn't worked out. Its own names start with field / FIELD_, so they don't meet a
+// shader's own. Where a generation has no body (most of the screen, in a sparse field) its strands aren't worked out:
+// the result is the same, to the bit.
 
 // The glyphs the backdrop prints, lightest to heaviest by the field's ink.
 export const RAMP = ' .·:-=+*#%@';
@@ -85,11 +88,12 @@ float fieldGeneration(vec2 p, vec2 r, float seed, float age) {
   vec2 dir = normalize(vec2(fieldHash(vec2(seed, 1.3)) - 0.5, fieldHash(vec2(seed, 7.9)) - 0.5) + 1e-3);
   vec2 off = vec2(seed * 17.31, seed * 9.17) + dir * age * 0.35;
   vec2 w = FIELD_ROT * p + (r - 0.5) * 1.8 + off;
-  float strands = fieldFbm(vec2(w.x * 0.7 + age * 0.4, w.y * 8.0));
+  float env = smoothstep(0.0, 0.55, age) * (1.0 - smoothstep(1.25, 2.0, age));
   float spread = (FIELD_DENSITY - 1.0) * 0.12;
   float body = smoothstep(0.4 - spread, 0.7 - spread, fieldFbm(w * vec2(0.6, 1.8) + 2.0 * r));
+  if (env <= 0.0 || body <= 0.0) return 0.0; // no form here: the strands would be multiplied by 0
+  float strands = fieldFbm(vec2(w.x * 0.7 + age * 0.4, w.y * 8.0));
   float shape = smoothstep(0.38 - spread, 0.78 - spread, strands) * body;
-  float env = smoothstep(0.0, 0.55, age) * (1.0 - smoothstep(1.25, 2.0, age));
   float swell = 0.55 + 0.75 * sin(FIELD_PI * clamp(age / 2.0, 0.0, 1.0));
   return shape * env * swell;
 }
@@ -111,6 +115,9 @@ vec4 fieldFlow(vec2 p, float time) {
   float older = fieldGeneration(p, r, g, ph + 1.0);
   float younger = fieldGeneration(p, r, g + 1.0, ph);
   float lum = clamp(max(older, younger), 0.0, 1.0);
+#ifdef FIELD_INK_ONLY
+  if (lum <= 0.0) return vec4(0.0); // no ink, and the colour isn't wanted
+#endif
   vec3 hue = fieldRibbon(0.18 + q.x * 1.1 + r.y * 0.9 + lum * 0.35 - t * 0.25);
   float whiteOlder = step(fieldHash(vec2(mod(g, 32.0), 3.7)), 0.3) * step(2.0, g);
   float whiteYounger = step(fieldHash(vec2(mod(g + 1.0, 32.0), 3.7)), 0.3) * step(2.0, g + 1.0);

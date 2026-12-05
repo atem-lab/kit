@@ -754,6 +754,18 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     if (!(on.after1 < 0.9)) return `the lift jumped to ${on.after1} in a second of the field's time`;
     return on.value > 0.5 && on.last > off.last * 1.3 ? true : `lift ${on.value.toFixed(2)}; brightness ${on.last.toFixed(4)} lifted, ${off.last.toFixed(4)} not`;
   });
+  await check('on a 2x screen the aura draws 1 canvas px per CSS px, obsidian 2', async () => {
+    const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 });
+    try {
+      const cv = fresh();
+      const p = aura(cv, { adapt: false }); await frames(2);
+      const auraPx = cv.width / cv.clientWidth; p.stop();
+      const o = obsidian(cv, { adapt: false }); await frames(2);
+      const obsidianPx = cv.width / cv.clientWidth; o.stop(); cv.remove();
+      return auraPx === 1 && obsidianPx === 2 ? true : `aura ${auraPx}, obsidian ${obsidianPx} canvas px per CSS px`;
+    } finally { if (real) Object.defineProperty(window, 'devicePixelRatio', real); else delete window.devicePixelRatio; }
+  });
   await check('prototype: set({ look }) changes what is drawn, and an unknown look is the default', async () => {
     const cv = fresh();
     const p = prototype(cv, { paused: true, look: 'obsidian', calm: 0 });
