@@ -26,3 +26,31 @@ export function toSrgb(v: number): number;
 export function program(gl: WebGLRenderingContext, fs: string, vs?: string): { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 /** A full-screen quad in attribute 0; returns its buffer. */
 export function quad(gl: WebGLRenderingContext): WebGLBuffer | null;
+/** GLSL ES 1.0 defining `vec3 display(vec3)` (the light theme's 2.2 curve), `vec3 toSrgb(vec3)` (linear light to sRGB) and `vec3 printed(vec3 colour, float cover, vec3 paper, float saturation)` (a colour printed on paper as ink, `cover` 0..1). */
+export const PRINT_GLSL: string;
+type Options = Record<string, unknown>;
+/** The parts the ASCII backdrop and obsidian are built of, so they behave alike; not needed to use either. */
+export const life: {
+  /** The canvas's WebGL context for a backdrop: one a backdrop let go of is asked back; call `restored()` on webglcontextrestored and `release()` at stop() (a canvas out of the page lets go of its context, one in it once it leaves). */
+  claim(canvas: HTMLCanvasElement, attributes?: WebGLContextAttributes): { gl: WebGLRenderingContext | null; alpha: boolean; restored(): void; release(): void };
+  /** The page under a backdrop: paint(background, theme) sets it on the canvas (only one a backdrop set is kept up to date) and gives it back in linear light. */
+  ground(canvas: HTMLCanvasElement, transparent?: boolean): (background: string | undefined, theme: { background: string }) => [number, number, number];
+  /** The tint and the dim, eased by time (~160 ms). */
+  easing(): {
+    tint: { rgb: number[]; to: number[]; mix: number; target: number };
+    dim: { value: number; target: number };
+    step(at: number): boolean;
+    tintTo(color: string | null, amount?: number): void;
+    dimTo(value: number): number | null;
+    dimAt(value: number): void;
+    dimIs(value: number): boolean;
+  };
+  /** Keeping up on a slow machine: half the canvas px, then at most 12 draws a second. */
+  pacer(): { readonly fine: number; readonly quality: number; measure(dt: number, options: { adapt?: boolean; paused?: boolean }): boolean; may(at: number): boolean; drawn(at: number, onGpu: boolean): void };
+  /** The canvas sized to its CSS box at 1–2 canvas px per CSS px, times `fine`. */
+  sizeCanvas(canvas: HTMLCanvasElement, fine: number): { dpr: number; w: number; h: number; changed: boolean };
+  num(v: unknown, min: number, fallback: number): number;
+  same(a: unknown, b: unknown): boolean;
+  defaulted<T extends Options>(next: T, defaults: Options): T;
+  hook(f: (...args: any[]) => void, ...args: unknown[]): void;
+};

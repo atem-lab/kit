@@ -173,20 +173,29 @@ function srgb8(c) {
 export const toSrgb = (v) => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
 export const STOPS_LINEAR = new Float32Array(STOPS.flatMap(hexLin));
 
-// Compile and link a program from the quad vertex shader and a fragment shader; its uniforms by name.
+// Compile and link a program from the quad vertex shader and a fragment shader; its uniforms by name. One that fails
+// throws, and leaves nothing behind on the GPU.
 export function program(gl, fs, vs = QUAD_VS) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'the shader did not compile (is the WebGL context lost?)');
-    gl.attachShader(p, s);
-    gl.deleteShader(s); // freed with the program
+  try {
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      try {
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'the shader did not compile (is the WebGL context lost?)');
+        gl.attachShader(p, s);
+      } finally {
+        gl.deleteShader(s); // an attached one is freed with the program
+      }
+    }
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'the program did not link');
+  } catch (e) {
+    gl.deleteProgram(p);
+    throw e;
   }
-  gl.bindAttribLocation(p, 0, 'aPos');
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'the program did not link');
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
@@ -205,3 +214,211 @@ export function quad(gl) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   return buffer;
 }
+
+// ── What a backdrop lives by on its canvas: the ASCII one (backdrop.js) and obsidian (obsidian.js) are both built of
+// these, so they behave alike. Not needed to use either; an app drawing the field its own way may use them too.
+
+// GLSL: the light theme's display curve, linear light to sRGB, and printing a colour on paper as ink.
+export const PRINT_GLSL = `
+// The light pass's own display curve (2.2), as North Star's print has always used it.
+vec3 display(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+vec3 toSrgb(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(vec3(0.0031308), c));
+}
+// Printed: brightness becomes ink coverage (cover, 0..1) over the paper, and the colour keeps its hue but darkens
+// (saturation 0: grey ink); blended in display space, so the ink's darkness on screen matches a glyph's brightness in
+// dark.
+vec3 printed(vec3 c, float cover, vec3 paper, float saturation) {
+  float peak = max(c.r, max(c.g, c.b));
+  float chroma = peak > 1e-3 ? (peak - min(c.r, min(c.g, c.b))) / peak : 0.0;
+  vec3 ink = mix(vec3(0.015), c / max(peak, 1e-3) * 0.95, chroma * saturation);
+  return pow(mix(display(paper), display(ink), display(vec3(cover)).r), vec3(2.2));
+}`;
+
+// Which backdrop holds each canvas; the canvases whose GPU context a backdrop let go of (to take it back), and whether
+// that context had alpha; the canvas backgrounds a backdrop set (so the next one, of either kind, keeps them up to date).
+const owners = new WeakMap(), released = new WeakMap(), painted = new WeakMap();
+// A context given back comes back only after the browser has said it is lost (webglcontextlost, a moment later), so a
+// record keeps whether it has (`lost`), whether a backdrop wants it back (`want`), and whether it was asked (`asked`).
+function revive(rec) {
+  rec.want = true;
+  if (rec.lost && !rec.asked) { rec.asked = true; rec.ext.restoreContext(); }
+}
+// Stopped canvases still in the page, each let go of once it leaves it (a watch on the page while there are any).
+const waiting = new Map();
+let watcher = null;
+function wait(canvas, release) {
+  waiting.set(canvas, release);
+  if (watcher || typeof MutationObserver === 'undefined') return;
+  watcher = new MutationObserver(() => { for (const f of [...waiting.values()]) f(); });
+  watcher.observe(document, { childList: true, subtree: true });
+}
+function unwait(canvas) {
+  waiting.delete(canvas);
+  if (!waiting.size && watcher) { watcher.disconnect(); watcher = null; }
+}
+
+// A canvas's WebGL context for a backdrop. A context a backdrop let go of is asked back (its webglcontextrestored
+// comes later: call `restored()` then). `release()`, at stop(): a canvas taken out of the page keeps its GPU context
+// until it is collected, and a browser keeps only so many (16 in Chrome) before it takes the oldest, maybe the one still
+// on screen; so one no longer in the page lets go of its context now, and one still in it once it leaves, unless a new
+// backdrop took it meanwhile (React's development remount keeps it in the page). `alpha`: whether the context has it
+// (a canvas keeps the context it was first given).
+function claim(canvas, attributes) {
+  const gone = released.get(canvas);
+  const gl = canvas.getContext('webgl', attributes);
+  const alpha = gone ? gone.alpha : gl ? !!(gl.getContextAttributes() || { alpha: true }).alpha : true;
+  unwait(canvas);
+  let back = null;
+  if (gone) { released.delete(canvas); if (gl && gl.isContextLost()) { back = gone; revive(gone); } }
+  const hold = {
+    gl, alpha,
+    restored() { back = null; },
+    release() {
+      if (owners.get(canvas) === hold) owners.delete(canvas);
+      const release = () => {
+        if (owners.has(canvas) || released.has(canvas) || !gl) return unwait(canvas);
+        if (canvas.isConnected) return wait(canvas, release);
+        unwait(canvas);
+        if (gl.isContextLost()) {
+          // Taken back for this backdrop and not yet here: not asked yet, it stays let go of. Asked, or taken by the
+          // browser (which gives it back, the backdrop having said it wants it): let go of again when it comes.
+          if (back && !back.asked) { back.want = false; released.set(canvas, back); }
+          else canvas.addEventListener('webglcontextrestored', release, { once: true });
+          return;
+        }
+        const ext = gl.getExtension('WEBGL_lose_context');
+        if (!ext) return;
+        const rec = { ext, alpha, lost: false, want: false, asked: false };
+        canvas.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault(); // so it can come back
+          rec.lost = true;
+          // A backdrop that came meanwhile asks once the browser allows it (after this event).
+          if (rec.want) setTimeout(() => { if (rec.want) revive(rec); });
+        }, { once: true });
+        released.set(canvas, rec);
+        ext.loseContext();
+      };
+      release();
+    },
+  };
+  owners.set(canvas, hold);
+  return hold;
+}
+
+// The page under a backdrop. The canvas's own background shows where nothing is drawn (without WebGL, before the first
+// frame, through an open cell): only one a backdrop set is kept up to date, a page's own is left alone; a transparent
+// backdrop clears one a backdrop set. Returns paint(background, theme): the background given, or the theme's (one that
+// isn't a colour is the theme's too, with a warning), set on the canvas and given back in linear light.
+function ground(canvas, transparent = false) {
+  const now = canvas.style.background, mine = !!now && now === painted.get(canvas);
+  if (transparent && mine) { canvas.style.background = ''; painted.delete(canvas); }
+  const own = !transparent && (!now || mine);
+  return (background, theme) => {
+    const bg = background && hexLin(background) ? background : theme.background;
+    if (own) { canvas.style.background = bg; painted.set(canvas, canvas.style.background); }
+    return hexLin(bg);
+  };
+}
+
+// The tint and the dim, each moving toward its target by time (a ~160 ms constant: most of the way in ~0.7 s).
+function easing() {
+  const tint = { rgb: [1, 1, 1], to: [1, 1, 1], mix: 0, target: 0 }, dim = { value: 1, target: 1 };
+  let at0 = performance.now();
+  return {
+    tint, dim,
+    /** One step to `at` (ms): whether anything moved. */
+    step(at) {
+      const k = 1 - Math.exp(-(at - at0) / 160), rgb = tint.rgb, to = tint.to;
+      at0 = at;
+      let moved = false;
+      if (tint.mix !== tint.target || rgb[0] !== to[0] || rgb[1] !== to[1] || rgb[2] !== to[2]) {
+        tint.mix += (tint.target - tint.mix) * k;
+        for (let i = 0; i < 3; i++) rgb[i] += (to[i] - rgb[i]) * k;
+        if (Math.abs(tint.mix - tint.target) < 0.002) tint.mix = tint.target;
+        if (rgb.every((v, i) => Math.abs(v - to[i]) < 0.002)) for (let i = 0; i < 3; i++) rgb[i] = to[i];
+        moved = true;
+      }
+      if (dim.value !== dim.target) {
+        dim.value += (dim.target - dim.value) * k;
+        if (Math.abs(dim.value - dim.target) < 0.002) dim.value = dim.target;
+        moved = true;
+      }
+      return moved;
+    },
+    /** Lean to a colour (amount 0..1; 1 when left out); null and 0 let go. */
+    tintTo(color, amount) {
+      const to = color ? hexLin(color) : null;
+      if (to) tint.to = to;
+      tint.target = Number.isFinite(amount) ? amount : to ? 1 : 0;
+    },
+    /** Ease the dim to a value (0 or above), given back; null for one that isn't a number. */
+    dimTo(value) { if (!Number.isFinite(value)) return null; dim.target = Math.max(0, value); return dim.target; },
+    /** The dim at a value at once. */
+    dimAt(value) { dim.target = dim.value = value; },
+    /** Whether the dim is at a value and staying there. */
+    dimIs(value) { return dim.value === value && dim.target === value; },
+  };
+}
+
+// Keeping up on a machine that can't (no graphics card: every pixel is the processor's work). The time between frames
+// counts only after a frame that drew and while the page is seen (a hidden tab or a stalled one, over a second, says
+// nothing about drawing). SLOW_MS on average over WINDOW_MS is too slow: one level coarser (1: half the canvas px; 2:
+// also at most SPARSE_FPS draws a second). One try back, after CALM_MS of frames under SMOOTH_MS; too slow again after
+// it and the level stays.
+const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
+function pacer() {
+  let level = 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = false;
+  return {
+    /** The share of the canvas px drawn: 1, or 0.5 on a slow machine. */
+    get fine() { return level ? 0.5 : 1; },
+    /** 1 full, 0.5 at half the canvas px, 0.25 also at most SPARSE_FPS times a second. */
+    get quality() { return level === 2 ? 0.25 : level ? 0.5 : 1; },
+    /** A frame's time since the last (ms), with the options (adapt, paused): whether the level changed. */
+    measure(dt, o) {
+      const counts = drew && dt < 1000 && !document.hidden && o.adapt && !o.paused;
+      drew = false;
+      let changed = false;
+      // Told not to give way: back to full detail, and what was measured is forgotten.
+      if (!o.adapt && (level || sum)) { changed = !!level; level = 0; sum = count = calm = 0; tried = false; }
+      if (!counts) return changed;
+      sum += dt; count++;
+      if (sum < WINDOW_MS) return false;
+      const mean = sum / count;
+      sum = count = 0;
+      if (mean > SLOW_MS) { calm = 0; if (level < 2) { level++; return true; } }
+      else if (mean < SMOOTH_MS && level && !tried) { calm += WINDOW_MS; if (calm >= CALM_MS) { tried = true; calm = 0; level--; return true; } }
+      else calm = 0;
+      return false;
+    },
+    /** Whether a frame may draw now (level 2 draws at most SPARSE_FPS a second). */
+    may(at) { return level < 2 || at - drawnAt >= 1000 / SPARSE_FPS; },
+    /** A frame drew at `at`; onGpu: with WebGL (only those say how fast drawing is). */
+    drawn(at, onGpu) { drew = onGpu; drawnAt = at; },
+  };
+}
+
+// The canvas follows its CSS box at 1–2 canvas px per CSS px, times `fine`.
+function sizeCanvas(canvas, fine) {
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine;
+  const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const changed = canvas.width !== w || canvas.height !== h;
+  if (changed) { canvas.width = w; canvas.height = h; }
+  return { dpr, w, h, changed };
+}
+
+// Options: a number at least `min`, else the fallback; two values the same (arrays by their items); the options given,
+// one set to undefined being its default.
+const num = (v, min, fallback) => (Number.isFinite(v) ? Math.max(min, v) : fallback);
+const same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+function defaulted(next, defaults) {
+  next = { ...next };
+  for (const k in next) if (next[k] === undefined && k in defaults) next[k] = defaults[k];
+  return next;
+}
+// A hook that throws doesn't stop a backdrop: its error is reported, and the next frame comes.
+function hook(f, ...args) { try { f(...args); } catch (e) { setTimeout(() => { throw e; }); } }
+
+/** The parts both backdrops are built of (see above). */
+export const life = { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook };

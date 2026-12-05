@@ -1,20 +1,17 @@
 // ATEM's mark: a terminal block cursor (a 1:2 cell). Every product has two:
 //   solid  — the cursor in the product's colour, blinking (white ATEM, cyan North Star, red Orrery);
 //   colour — the cursor filled with the product's colours, never moving: the favicon's picture, drawn by hand (all of
-//            the field's colours for ATEM, the product's shades for the others, tokens.js `ramp`).
+//            the field's colours for ATEM, the product's shades for the others, tokens.js `ramp`): the favicon, the
+//            touch and app icons (variant 'fav'), and the logo for files (word's variant 'colour').
 //
 //   import * as mark from '@atem-lab/kit/mark.js';
 //   mark.icon(ctx, 32, { product: 'ns' });                                    // a favicon: the cursor alone, in colour
-//   mark.icon(ctx, 180, { product: 'atem', variant: 'colour', mode: 'bleed' });
+//   mark.icon(ctx, 180, { product: 'atem', variant: 'fav', mode: 'bleed' });   // a touch icon
 //   function frame(t) { ...draw the solid one with on: blinkOn(t)...; requestAnimationFrame(frame); }
 // Text needs fonts.css loaded first (document.fonts.load).
 import { colors, products, blinkOn } from './tokens.js';
 
 export { products, blinkOn };
-
-// The colour cursor: the favicon's picture laid over the rectangle, so a file, a link preview, an icon and a tab all
-// show the same cursor. It never moves: the one cursor that does anything is the solid one, which blinks.
-export function wash(ctx, x, y, w, h, product = 'atem') { favIn(ctx, x, y, w, h, product); }
 
 // ── The favicon: the colour cursor alone, with no ground under it, the whole height of its 16-px grid (8 × 16 at x 4,
 // y 0), so a tab's own colour is its ground and the colours get every pixel there is. A frame of the field is mud at
@@ -53,7 +50,8 @@ function fav(ctx, k, product) {
     ctx.stroke(new Path2D(d));
   }
 }
-// The favicon's 8 × 16 laid over a rectangle (1 : 2), whatever the context's scale is.
+// The colour cursor: the favicon's 8 × 16 laid over a rectangle (1 : 2), whatever the context's scale is, so a file, a
+// link preview, an icon and a tab all show the same cursor. It never moves: the one that does anything is the solid one.
 function favIn(ctx, x, y, w, h, product) {
   const [fx, fy, fw, fh] = FAV, m = ctx.getTransform();
   ctx.save();
@@ -68,7 +66,6 @@ function favIn(ctx, x, y, w, h, product) {
  *                 16, 32 and 48. Always this one picture: `variant` and `on` change nothing.
  *   mode 'bleed': a full black square (iOS, Android and macOS round the corners themselves), the cursor 44 % tall.
  *                 variant 'fav' is the favicon's picture as the cursor, 62 % tall, so a home screen shows what a tab shows.
- * variant 'colour' is the favicon's picture too, at the cursor's usual 44 %.
  * on: false draws the blink's off frame (solid only; the colour cursor never blinks).
  */
 export function icon(ctx, px, { product = 'atem', variant = 'solid', mode = 'fav', on = true } = {}) {
@@ -82,7 +79,6 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', mode = 'fav
   const x0 = Math.round(l * k), y0 = Math.round(t * k), x1 = Math.round(r * k), y1 = Math.round(b * k);
   const [x, y, w, h] = [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k];
   if (variant === 'fav') favIn(ctx, x, y, w, h, product);
-  else if (variant === 'colour') wash(ctx, x, y, w, h, product);
   else if (on) { ctx.fillStyle = products[product].ink; ctx.fillRect(x, y, w, h); }
   ctx.restore();
 }
@@ -146,7 +142,7 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   const cx = x + L.cursorX, top = base - 0.86 * m, w = 0.52 * m, h = 1.04 * m;
-  if (variant === 'colour') wash(ctx, cx, top, w, h, product);
+  if (variant === 'colour') favIn(ctx, cx, top, w, h, product);
   else if (on) { ctx.fillStyle = toneInk; ctx.fillRect(cx, top, w, h); }
   ctx.restore();
   return L.width;

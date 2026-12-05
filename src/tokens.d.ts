@@ -5,7 +5,7 @@ export const colors: {
   cyan: string; blue: string; magenta: string; yellow: string; green: string; orrery: string;
   paper: string; sheet: string;
 };
-export const ease: { out: string; move: string };
+export const ease: { out: string };
 export const products: Record<ProductKey, Product>;
 export const blink: { period: number; on: number };
 export function blinkOn(t: number): boolean;

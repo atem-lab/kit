@@ -19,7 +19,6 @@ export const colors = {
 
 export const ease = {
   out: 'cubic-bezier(0.16, 1, 0.3, 1)',
-  move: 'cubic-bezier(0.33, 1, 0.68, 1)',
 };
 
 // The products. ink: the solid cursor's colour, and the product's one colour everywhere. ramp: the shades the colour
@@ -31,7 +30,7 @@ export const products = {
   orrery: { name: 'Orrery', label: 'orrery', slug: 'orrery', ink: colors.orrery, ramp: ['#5a0718', '#b3123c', '#e8264f', '#ff6f8a'], face: 'major' },
 };
 
-// The cursor blinks on for 55 % of 1.1 s. tokens.css (atem-blink) and name.css (name-blink) say the same in CSS; the
-// checks fail when one of the three says something else.
+// The cursor blinks on for 55 % of 1.1 s. name.css (name-blink) says the same in CSS; the checks fail when the two
+// say something else.
 export const blink = { period: 1100, on: 0.55 };
 export const blinkOn = (t) => (t % blink.period) < blink.period * blink.on;

@@ -23,7 +23,7 @@
 <body data-theme="dark">
 <canvas class="field"></canvas>
 <header>
-  <a class="name" href="#"><span class="lab">ATEM</span><span class="slash"></span></a>
+  <a class="name" href="#"><span class="lab">ATEM</span></a>
   <a class="name" data-of="ns" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">North Star</span></a>
   <a class="name" data-of="orrery" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">orrery</span></a>
 </header>
@@ -99,8 +99,8 @@ panel.addEventListener('input', (e) => {
 panel.querySelectorAll('input').forEach((i) => (i.nextElementSibling.textContent = i.value));
 show();
 
-// Every product's mark. As icons: solid (blinking), colour (never moving), as the touch and app icons draw it (the
-// favicon's cursor on a black square), and the favicon alone. Then the name with each cursor: solid and colour.
+// Every product's mark. As icons: solid (blinking), as the touch and app icons draw it (the colour cursor, the favicon's
+// picture, on a black square), and the favicon alone. Then the name with each cursor: solid and colour.
 await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [], S = 96, M = 32;
 const add = (line, k, p, v, w, h) => {
@@ -111,7 +111,7 @@ const add = (line, k, p, v, w, h) => {
 const line = () => { const d = document.createElement('div'); d.className = 'row'; host.append(d); return d; };
 for (const p of Object.keys(products)) {
   const icons = line(), names = line(), probe = document.createElement('canvas').getContext('2d');
-  for (const v of ['solid', 'colour', 'touch icon', 'favicon']) add(icons, 'icon', p, v, S, S);
+  for (const v of ['solid', 'touch icon', 'favicon']) add(icons, 'icon', p, v, S, S);
   // A name's canvas: its width and a little room, 1.3 m tall with the baseline at m.
   const w = Math.ceil(mark.wordWidth(probe, { m: M, product: p }) + 0.1 * M);
   for (const v of ['solid', 'colour']) add(names, 'word', p, v, w, Math.ceil(1.3 * M));

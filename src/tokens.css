@@ -14,12 +14,8 @@
   --atem-paper: #f2f0ea;
   --atem-sheet: #dcd8cc;
   --atem-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --atem-ease-move: cubic-bezier(0.33, 1, 0.68, 1);
   --atem-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   --atem-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
-  --atem-name: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; /* at 900, font-stretch 125 %, in capitals */
-  --atem-display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif;
+  --atem-display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; /* the name too: at 900, font-stretch 125 %, in capitals (name.css) */
 }
-/* The cursor's blink: on for 55 % of 1.1 s. name.css has its own copy (name-blink); `npm run check` holds the two and
-   tokens.js to the same. */
-@keyframes atem-blink { 0%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }
+/* The cursor's blink is name.css's (name-blink), as tokens.js's `blink` says it. */

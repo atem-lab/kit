@@ -4,12 +4,12 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 | File | What |
 |---|---|
-| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers. The *what*, not how it's drawn. |
+| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers, and `life`: what both backdrops are built of (the GPU context's comings and goings, the background, the tint and dim, keeping up on a slow machine). The *what*, not how it's drawn. |
 | `src/backdrop.js` | **The ASCII backdrop** (`ascii`, also `backdrop`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
 | `src/obsidian.js` | **The obsidian backdrop** (`obsidian`): the field as the relief of a black, polished stone; only the ridges the light catches show. The same handle as the ASCII one. |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
-| `src/mark.js` | **The mark**: the cursor icon (solid or colour), the name (`ATEM▮` in Mona Sans; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
-| `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
+| `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Mona Sans; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
+| `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing) and link preview, drawn by `mark.js`. |
@@ -76,13 +76,15 @@ again every 6 hours, passing over in 30 seconds, so it flows for weeks as in its
 1/16 s after a week).
 
 The field (`field.js`) is apart from the backdrop because it is drawn in more than one way: as glyphs here, as a stone
-(`obsidian.js`), as a colour wash inside the colour cursor (`mark.js`), and by any app that draws it its own way
+(`obsidian.js`), and by any app that draws it its own way
 (`FIELD_GLSL` is the one source: it needs the uniforms `uTime`, `uStops[FIELD_STOPS]`, `uTint`, `uTintMix`; `#define`s
 before it can set `FIELD_DENSITY`, `FIELD_STOPS` (6) and `FIELD_STOP_COUNT`, and `FIELD_INK_ONLY` for a shader that
 reads only the ink; its own names start with `field` or `FIELD_`). `flow(p)` is the field at `uTime`,
 `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the time to draw
 and, for 30 s after each restart, the time before it to mix in. The two themes (`THEMES`: the page under it, how heavy
-the ink, the glyphs' weight) are in `field.js` too, and `backdrop.js` gives them on.
+the ink, the glyphs' weight) are in `field.js` too, and `backdrop.js` gives them on. So is `PRINT_GLSL` (the light
+theme's ink on paper, and linear light to sRGB), which both backdrops print with, and `life`, the parts both are built
+of, so they live alike on a canvas.
 
 ## Obsidian
 
@@ -113,11 +115,11 @@ step's light (the same picture, to the bit). On a 2560 × 1322 canvas (2x) a fra
 height. Between steps nothing is drawn, and at `dim` 0 nothing is drawn as time passes. `obsidian.js` needs `field.js`
 and nothing else.
 
-It holds up as the ASCII backdrop does in what a page meets every day: without WebGL the canvas shows the background
-and `onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes a new one after `stop()`, or
-after an ASCII backdrop; a machine that can't keep up gets half the canvas px, then fewer draws (`quality`). It does
-not let go of the GPU context of a canvas taken out of the page, as the ASCII backdrop does: a page that makes and
-drops many of them should keep one canvas.
+It holds up as the ASCII backdrop does, being built of the same parts (`life` in `field.js`): without WebGL the
+canvas shows the background and `onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes
+a new one after `stop()`, or after an ASCII backdrop (and an ASCII backdrop after it), the background it set following
+the theme; a canvas stopped out of the page lets go of its GPU context, and the next backdrop on it takes it back; a
+machine that can't keep up gets half the canvas px, then fewer draws (`quality`).
 
 ## The agent
 
@@ -177,7 +179,7 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 - One colour per product, the one in `tokens.js`.
 - The colour cursor never blinks: the field is its motion.
 - Defaults work alone: `backdrop(canvas)` and `agent(canvas)` need nothing else.
-- Importing costs nothing: `mark.js` makes its WebGL context the first time a colour cursor is drawn.
+- Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
 - Fonts load from the same origin as the page: no third party sees a visit.
 
 ## Using it
@@ -185,19 +187,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.10.0
+npm install github:atem-lab/kit#v0.11.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.10.0        # in the site's repo: fetches the tag into /kit/v0.10.0/
+scripts/kit.sh v0.11.0        # in the site's repo: fetches the tag into /kit/v0.11.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.10.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.11.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.10.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.11.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -208,10 +210,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.10.0 && git push origin main v0.10.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.11.0 && git push origin main v0.11.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.10.0`, on atem-lab.com `scripts/kit.sh v0.10.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.11.0`, on atem-lab.com `scripts/kit.sh v0.11.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -234,7 +236,9 @@ meet another version's.
   It lets go of the context of a canvas taken out of the page, at once or later, and takes it back however soon the
   canvas returns (moved in one go, back a moment after, or a backdrop stopped before its context came back); a
   context the browser took and gave back to a canvas out of the page is let go; twenty canvases come and go and the
-  first still draws.
+  first still draws. Obsidian lets go and takes back the same way, and either backdrop draws on a canvas whose other
+  kind let go of its context, its background following the theme. A shader that doesn't compile leaves nothing on the
+  GPU.
 - **Colours**: each one given is a stop, the default ribbon given as colours is the default, any CSS colour reads
   right (named, `rgb()`, `hsl()`, `oklch`, `lab`, `color()`), and what isn't a colour is passed over.
 - **Obsidian**: it draws in both themes and moves; its module needs `field.js` and nothing else; tinted, its highlights
@@ -246,19 +250,21 @@ meet another version's.
   depth buffer.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a
   transparent canvas the page; with no field nothing is lit.
-- **The fonts**: the name and labels wait for their face, and Inter's fallback has Inter's line height at every size
+- **The fonts**: the name and labels wait for their face; Mona Sans fetches its Latin Extended file only for a letter
+  it alone has (not for Kılıç or œuvre); and Inter's fallback has Inter's line height at every size
   and its width within 2 %, regular and bold (in CI, which installs Liberation Sans; a machine without Arial or a twin
   skips it).
 - **The agent**: it draws in both themes and in a box that isn't square.
 - **The mark**: the products are `atem`, `ns` and `orrery`, and `name.css` gives each its colour and face by that key;
-  the blink says the same in `tokens.js`, `tokens.css` and `name.css` (on 55 % of 1.1 s). Every product's favicon is
+  the blink says the same in `tokens.js` and `name.css` (on 55 % of 1.1 s), and `tokens.css` the same colours and
+  easing as `tokens.js`. Every product's favicon is
   right to the pixel, edge to edge, in its own colours, and its SVG the same picture. Each colour cursor is in its own
   shades (blues, reds, many colours for ATEM), is the favicon's picture (in an icon and after the name) and never
   moves. Bleed icons are sharp at 180 and 192 px; a touch icon is the favicon's
   cursor on black and nothing else. Measuring the name leaves the canvas's font as it was.
+- **The demo**: `demo.html` loads without an error and draws every product's marks.
 
-The pictures go to `dist/check/` (CI keeps them as an artifact). `npm run icons` stops rather than draw colour cursors
-without WebGL.
+The pictures go to `dist/check/`, cleared each run (CI keeps them as an artifact).
 
 ## Licence
 

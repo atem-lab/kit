@@ -6,11 +6,11 @@ export type IconOptions = {
   /** Whose mark. Default 'atem'. */
   product?: ProductKey;
   /**
-   * The cursor in mode 'bleed'. solid: the product's colour; colour: the favicon's picture (all of the field's colours
-   * for ATEM, the product's shades for the others), never moving; fav: the favicon's picture, bigger (62 % of the height, the others
-   * 44 %), as the touch and app icons have it. Mode 'fav' draws the favicon whatever this is. Default 'solid'.
+   * The cursor in mode 'bleed'. solid: the product's colour, 44 % of the height (it blinks: see `on`); fav: the favicon's
+   * picture (all of the field's colours for ATEM, the product's shades for the others), never moving, 62 % of the
+   * height, as the touch and app icons have it. Mode 'fav' draws the favicon whatever this is. Default 'solid'.
    */
-  variant?: 'solid' | 'colour' | 'fav';
+  variant?: 'solid' | 'fav';
   /**
    * fav: the favicon, the colour cursor alone on nothing, 8 × 16 on a 16-px grid (at x 4, y 0), always the same
    * picture. bleed: a full black square with the cursor in its middle (iOS, Android and macOS round the corners
@@ -40,11 +40,6 @@ export type WordOptions = {
   light?: boolean;
 };
 /**
- * The colour cursor's fill in the rectangle x, y, w, h (the cursor is 1 : 2): the favicon's picture laid over it, all
- * of the field's colours for ATEM, the product's shades for the others. product: default 'atem'.
- */
-export function wash(ctx: Ctx, x: number, y: number, w: number, h: number, product?: ProductKey): void;
-/**
  * An icon, px device pixels square, drawn from the canvas's top left corner whatever the context's transform is; what
  * was there is cleared first. With no options: ATEM's favicon.
  */
@@ -59,7 +54,7 @@ export function wordWidth(ctx: Ctx, options: { m: number; product?: ProductKey }
 export function word(ctx: Ctx, options: WordOptions): number;
 /**
  * The link preview, filling W × H from the canvas's top left corner (designed at 1200 × 630): on black, the name with
- * the still colour cursor and the address under it. Needs Geist Mono too. product: default 'atem'.
+ * the colour cursor and the address under it. Needs Geist Mono too. product: default 'atem'.
  */
 export function og(ctx: Ctx, W: number, H: number, product?: ProductKey): void;
 /** The favicon as an SVG document (viewBox 0 0 16 16): the same picture `icon` draws in mode 'fav'. product: default 'atem'. */

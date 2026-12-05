@@ -33,9 +33,12 @@
 //
 // It holds up as the ASCII backdrop does in what a page meets every day: without WebGL the canvas shows the background
 // and onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas
-// takes a new one after stop(); on a machine that can't keep up it draws at half the canvas px, then at most 12 times a
-// second (`quality`). It does not let go of the GPU context of a canvas taken out of the page, as the ASCII one does.
-import { FIELD_GLSL, MAX_STOPS, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, program, quad, stopsFrom } from './field.js';
+// takes a new one after stop(), even after an ASCII backdrop; on a machine that can't keep up it draws at half the canvas
+// px, then at most 12 times a second (`quality`); and a canvas stopped out of the page lets go of its context. All of
+// that is field.js's `life`, which both backdrops are built of.
+import { FIELD_GLSL, MAX_STOPS, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, life, program, quad, stopsFrom } from './field.js';
+
+const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook } = life;
 
 /** Obsidian's own defaults; an option left out, or undefined, takes them. */
 export const OBSIDIAN = { density: 0.39, speed: 0.57, brightness: 0.88, relief: 0.8, polish: 11, spread: 0.5, detail: 0.5, fps: 30 };
@@ -146,11 +149,7 @@ uniform float uDim;
 uniform float uGain;
 uniform float uLight;
 uniform vec3 uPaper;
-vec3 display(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
-vec3 toSrgb(vec3 c) {
-  c = clamp(c, 0.0, 1.0);
-  return mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(vec3(0.0031308), c));
-}
+${PRINT_GLSL}
 void main() {
   vec4 t = texture2D(uScene, vUv);
   // No highlight here (most of the screen): on the dark theme, the background as it is below. The same, to the bit.
@@ -160,11 +159,7 @@ void main() {
   float a = clamp(pow(t.a, 2.2) * uBright * calm, 0.0, 1.0);
   vec3 col;
   if (uLight > 0.5) {
-    float peak = max(c.r, max(c.g, c.b));
-    float chroma = peak > 1e-3 ? (peak - min(c.r, min(c.g, c.b))) / peak : 0.0;
-    vec3 ink = mix(vec3(0.015), c / max(peak, 1e-3) * 0.95, chroma);
-    float cover = min(pow(clamp(a * uGain, 0.0, 1.0), 0.6) * uDim, 1.0);
-    col = pow(mix(display(uPaper), display(ink), display(vec3(cover)).r), vec3(2.2));
+    col = printed(c, min(pow(clamp(a * uGain, 0.0, 1.0), 0.6) * uDim, 1.0), uPaper, 1.0);
   } else {
     col = min(min(c * uGain, vec3(1.0)) * a * pow(uDim, 2.2) + uPaper, vec3(1.0));
   }
@@ -174,16 +169,14 @@ void main() {
 const GAIN = 1.4;
 // Its own clock starts here, in seconds: the field's first moments are nearly empty, and a slow flow would stay so long.
 const START = 40;
-// The background obsidian set on a canvas (so one after stop() keeps it up to date; a page's own is left alone).
-const painted = new WeakMap();
 
 export function obsidian(canvas, options = {}) {
   options = options || {};
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background);
   let dirty = true, stopped = false, gpu = null;
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' });
-  const bgNow = canvas.style.background, ownBackground = !bgNow || bgNow === painted.get(canvas);
+  const hold = claim(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = hold.gl;
+  const paint = ground(canvas), eased = easing(), { tint, dim } = eased, pace = pacer();
 
   // Everything on the GPU, built at the start and again when a lost context comes back: a program for each step, and
   // a picture for each step but the last.
@@ -211,46 +204,36 @@ export function obsidian(canvas, options = {}) {
     gpu = null;
   }
   const lost = (e) => { e.preventDefault(); gpu = null; };
-  const restored = () => { if (!stopped) build(); };
+  const restored = () => { hold.restored(); if (!stopped) build(); };
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
 
-  const num = (v, min, fallback) => (Number.isFinite(v) ? Math.max(min, v) : fallback);
   // An option of obsidian's own: the one given, or its default.
   const own = (k) => num(o[k], 0, OBSIDIAN[k]);
-  const same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
   function apply(next, first = false) {
-    next = { ...next };
-    for (const k in next) if (next[k] === undefined && k in DEFAULTS) next[k] = DEFAULTS[k];
+    next = defaulted(next, DEFAULTS);
     const n = { ...o, ...next }, clamped = { scale: 0.01, dim: 0, calm: 0 };
     for (const k in clamped) n[k] = num(n[k], clamped[k], DEFAULTS[k]);
     if (Number.isFinite(n.fps)) n.fps = Math.max(1, n.fps); else delete n.fps;
     // Nothing new (a page may set the same values every frame): nothing to redraw. A dim eased by setDim isn't there yet.
-    const unchanged = (k) => same(n[k], o[k]) && (k !== 'dim' || (dim.value === o.dim && dim.target === o.dim));
+    const unchanged = (k) => same(n[k], o[k]) && (k !== 'dim' || eased.dimIs(o.dim));
     if (!first && Object.keys(next).every(unchanged)) return;
     o = n;
     theme = THEMES[o.theme] || THEMES.dark;
-    if (first || 'background' in next || 'theme' in next) {
-      const bg = o.background && hexLin(o.background) ? o.background : theme.background;
-      paper = hexLin(bg);
-      if (ownBackground) { canvas.style.background = bg; painted.set(canvas, canvas.style.background); }
-    }
+    if (first || 'background' in next || 'theme' in next) paper = paint(o.background, theme);
     if (first || 'colors' in next) stops = stopsFrom(Array.isArray(o.colors) && o.colors.length ? o.colors : STOPS);
-    if ('dim' in next) dim.target = dim.value = o.dim;
+    if ('dim' in next) eased.dimAt(o.dim);
     dirty = true;
   }
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px (half of that on a machine that can't keep up); the
   // stone is `detail` of it.
-  let level = 0;
-  const fine = () => (level ? 0.5 : 1);
   function resize() {
-    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine();
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true; }
+    const { dpr, w, h, changed } = sizeCanvas(canvas, pace.fine);
+    if (changed) dirty = true;
     if (!gpu) return;
     // The detail is said for a screen of 2 canvas px per CSS px: one with fewer draws as many CSS px' worth.
-    const detail = Math.min(1, Math.max(0.05, Number.isFinite(o.detail) ? o.detail : (OBSIDIAN.detail * 2 * fine()) / dpr));
+    const detail = Math.min(1, Math.max(0.05, Number.isFinite(o.detail) ? o.detail : (OBSIDIAN.detail * 2 * pace.fine) / dpr));
     const c = Math.max(2, Math.ceil(w * detail)), r = Math.max(2, Math.ceil(h * detail));
     fit(gpu.look, c, r, true);
     fit(gpu.a, c, r, false); // the packed height is read as it is, not blended
@@ -273,8 +256,6 @@ export function obsidian(canvas, options = {}) {
     dirty = true;
   }
 
-  const tint = { rgb: [1, 1, 1], to: [1, 1, 1], mix: 0, target: 0 };
-  const dim = { value: 1, target: 1 };
   // Whether the last frame was drawn at dim 0: then the screen is the background whatever the time.
   let blank = false;
   function render(t) {
@@ -348,52 +329,18 @@ export function obsidian(canvas, options = {}) {
   apply(options, true);
   build();
 
-  // The tint and the dim move toward their targets by time (a ~160 ms constant), as the ASCII backdrop's do.
-  let easedAt = performance.now(), frameAt = easedAt;
-  function ease(at) {
-    const k = 1 - Math.exp(-(at - easedAt) / 160), rgb = tint.rgb, to = tint.to;
-    easedAt = at;
-    if (tint.mix !== tint.target || rgb[0] !== to[0] || rgb[1] !== to[1] || rgb[2] !== to[2]) {
-      tint.mix += (tint.target - tint.mix) * k;
-      for (let i = 0; i < 3; i++) rgb[i] += (to[i] - rgb[i]) * k;
-      if (Math.abs(tint.mix - tint.target) < 0.002) tint.mix = tint.target;
-      if (rgb.every((v, i) => Math.abs(v - to[i]) < 0.002)) for (let i = 0; i < 3; i++) rgb[i] = to[i];
-      dirty = true;
-    }
-    if (dim.value !== dim.target) {
-      dim.value += (dim.target - dim.value) * k;
-      if (Math.abs(dim.value - dim.target) < 0.002) dim.value = dim.target;
-      dirty = true;
-    }
-  }
   // Its own clock runs by speed as it goes and steps fps times a second of the page's time; an outside clock is used as
-  // it is; paused, it holds the last frame. Keeping up is the ASCII backdrop's way: frames slower than SLOW_MS on average
-  // over WINDOW_MS make it one level coarser (1: half the canvas px; 2: also at most SPARSE_FPS draws a second); one try
-  // back after CALM_MS of smooth ones.
-  const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
-  let flowed = START, stepped = START, steppedAt = -Infinity, last = 0, raf = 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = false;
-  function keepUp(dt) {
-    const counts = drew && dt < 1000 && !document.hidden && o.adapt && !o.paused;
-    drew = false;
-    if (!o.adapt && (level || sum)) { if (level) dirty = true; level = 0; sum = count = calm = 0; tried = false; }
-    if (!counts) return;
-    sum += dt; count++;
-    if (sum < WINDOW_MS) return;
-    const mean = sum / count;
-    sum = count = 0;
-    if (mean > SLOW_MS) { calm = 0; if (level < 2) { level++; dirty = true; } }
-    else if (mean < SMOOTH_MS && level && !tried) { calm += WINDOW_MS; if (calm >= CALM_MS) { tried = true; calm = 0; level--; dirty = true; } }
-    else calm = 0;
-  }
+  // it is; paused, it holds the last frame.
+  let frameAt = performance.now(), flowed = START, stepped = START, steppedAt = -Infinity, last = 0, raf = 0;
   function tick() {
     if (stopped) return;
     const at = performance.now(), dt = at - frameAt;
     frameAt = at;
-    keepUp(dt);
+    if (pace.measure(dt, o)) dirty = true;
     resize();
-    if (typeof o.onFrame === 'function') try { o.onFrame(api, dt); } catch (e) { setTimeout(() => { throw e; }); }
+    if (typeof o.onFrame === 'function') hook(o.onFrame, api, dt);
     if (stopped) return;
-    ease(at);
+    if (eased.step(at)) dirty = true;
     if (!o.paused) flowed += (dt / 1000) * own('speed');
     const outside = typeof o.clock === 'function' ? o.clock() : NaN;
     // The steps are taken in the page's time, fps a second whatever the speed (a slow flow moves less each step, not
@@ -403,7 +350,7 @@ export function obsidian(canvas, options = {}) {
     const t = o.paused ? last : Number.isFinite(outside) ? outside : stepped;
     // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
     const due = dirty || (t !== last && !(blank && dim.value === 0));
-    if (due && (level < 2 || at - drawnAt >= 1000 / SPARSE_FPS)) { last = t; dirty = false; drew = !!gpu; drawnAt = at; render(t); }
+    if (due && pace.may(at)) { last = t; dirty = false; pace.drawn(at, !!gpu); render(t); }
     raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);
@@ -412,20 +359,16 @@ export function obsidian(canvas, options = {}) {
     /** Change any option; the rest keep theirs. */
     set(next) { apply(next || {}); },
     /** Lean the field to a colour (amount 0..1, eased; 1 when left out); null and 0 let go. */
-    setTint(color, amount) {
-      const to = color ? hexLin(color) : null;
-      if (to) tint.to = to;
-      tint.target = Number.isFinite(amount) ? amount : to ? 1 : 0;
-    },
+    setTint(color, amount) { eased.tintTo(color, amount); },
     /** How much shows, eased: 0 none, 1 all. */
-    setDim(value) { if (Number.isFinite(value)) { value = Math.max(0, value); dim.target = value; o.dim = value; } },
+    setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
     frame(t) { if (!Number.isFinite(t)) return; resize(); last = t; dirty = false; render(t); },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!gpu; },
     /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second. */
-    get quality() { return level === 2 ? 0.25 : fine(); },
+    get quality() { return pace.quality; },
     /** Stop drawing and free what it holds on the GPU. The canvas may get a new one after. */
     stop() {
       if (stopped) return;
@@ -434,6 +377,7 @@ export function obsidian(canvas, options = {}) {
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       free();
+      hold.release();
     },
   };
   return api;

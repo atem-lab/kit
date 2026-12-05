@@ -274,7 +274,7 @@ for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 23
 }
 // The colour cursor is filled, and never moves: the same picture however much time goes by.
 await check('colour cursor fills and never moves', async () => {
-  const draw = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { variant: 'colour', mode: 'bleed' }); return cv; };
+  const draw = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { variant: 'fav', mode: 'bleed' }); return cv; };
   const a = draw(); await sleep(400); const b = draw();
   const mid = [...a.getContext('2d').getImageData(50, 50, 1, 1).data];
   if (mid[0] + mid[1] + mid[2] < 60) return `the middle of the cursor is ${mid}`;
@@ -292,10 +292,10 @@ for (const product of Object.keys(mark.products)) {
       for (let i = 0; i < p.length; i++) sum += Math.abs(p[i] - q[i]);
       return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
     };
-    const ic = canvas(100, 100); mark.icon(ic, 100, { product, variant: 'colour', mode: 'bleed' });
+    const ic = canvas(200, 200); mark.icon(ic, 200, { product, variant: 'fav', mode: 'bleed' });
     const m = 50, wd = canvas(900, 60), cx = mark.wordWidth(wd, { m, product }) - 0.52 * m, x = Math.ceil(cx) - cx;
     mark.word(wd, { m, x, base: 0.86 * m + 4, product, variant: 'colour' });
-    return differs(ic, 39, 28, 22, 44, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
+    return differs(ic, 69, 38, 62, 124, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
   });
 }
 
@@ -303,7 +303,7 @@ for (const product of Object.keys(mark.products)) {
 for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-    mark.icon(cv.getContext('2d'), 100, { product, variant: 'colour', mode: 'bleed' });
+    mark.icon(cv.getContext('2d'), 100, { product, variant: 'fav', mode: 'bleed' });
     const d = cv.getContext('2d').getImageData(42, 31, 16, 38).data;
     shots[`colour-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
     for (let i = 0; i < d.length; i += 4) {
@@ -315,7 +315,7 @@ for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h)
 }
 await check('colour cursor: ATEM\'s has many colours', () => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-  mark.icon(cv.getContext('2d'), 100, { variant: 'colour', mode: 'bleed' });
+  mark.icon(cv.getContext('2d'), 100, { variant: 'fav', mode: 'bleed' });
   const d = cv.getContext('2d').getImageData(40, 29, 20, 42).data, bins = new Set();
   for (let i = 0; i < d.length; i += 4) { const h = hue(d[i], d[i + 1], d[i + 2]); if (h >= 0) bins.add(Math.floor(h / 30)); }
   return bins.size >= 3 ? true : `only ${bins.size} hues`;
@@ -381,9 +381,9 @@ await check('products: atem, ns, orrery, and name.css knows each by its key', as
   }
   return out.length ? out.join('; ') : true;
 });
-// The blink is written three times: tokens.js (`blink`, for canvases), tokens.css (atem-blink) and name.css (name-blink,
-// its own so the name needs no tokens.css). They must say the same: on for the same share of the same period.
-await check('blink: tokens.js, tokens.css and name.css say the same', async () => {
+// The blink is written twice: tokens.js (`blink`, for canvases) and name.css (name-blink, so the name needs no
+// tokens.css). They must say the same: on for the same share of the same period.
+await check('blink: tokens.js and name.css say the same', async () => {
   const { blink, blinkOn } = await import('../src/tokens.js');
   // A sheet read apart from the page, so tokens.css changes nothing here.
   const sheet = async (file) => { const s = new CSSStyleSheet(); s.replaceSync(await (await fetch(`../src/${file}`)).text()); return [...s.cssRules]; };
@@ -397,7 +397,7 @@ await check('blink: tokens.js, tokens.css and name.css say the same', async () =
     return at[off][0] - at[off - 1][0] <= 0.002 ? at[off][0] : `${name} fades from ${at[off - 1][0]} to ${at[off][0]}`;
   };
   const name = await sheet('name.css'), out = [];
-  for (const [file, got] of [['tokens.css atem-blink', share(await sheet('tokens.css'), 'atem-blink')], ['name.css name-blink', share(name, 'name-blink')]]) {
+  for (const [file, got] of [['name.css name-blink', share(name, 'name-blink')]]) {
     if (got !== blink.on) out.push(`${file}: on for ${got}, tokens.js says ${blink.on}`);
   }
   const cursor = name.find((r) => r.selectorText === '.name::after');
@@ -914,7 +914,110 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
       return depth === false ? true : `the context has depth: ${depth}`;
     });
   }
+
+  // A moment at which each shows plenty (the ASCII field is sparse at 64 s, obsidian's stone empty at 31 s).
+  const when = (b) => (b === obsidian ? 64 : 31);
+  // Both backdrops live on a canvas the same way: a canvas out of the page lets go of its GPU context, and whichever
+  // backdrop comes next to it gets it back, as either kind.
+  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+    await check(`${name}: a removed canvas lets go of its context; stopped in the page it keeps it`, async () => {
+      const cv = fresh(), gl = cv.getContext('webgl');
+      const a = make(cv, { paused: true });
+      await frames(1);
+      cv.remove(); a.stop(); await sleep(20);
+      const released = gl.isContextLost();
+      document.body.append(cv);
+      const b = make(cv, { paused: true });
+      await sleep(50); await frames(3);
+      b.frame(when(make));
+      const share = lit(read(cv).data, [0, 0, 0]), webgl = b.webgl;
+      b.stop(); await sleep(20);
+      const kept = !gl.isContextLost();
+      cv.remove(); await sleep(50);
+      const later = gl.isContextLost(); // taken out after it stopped: let go then
+      return released && webgl && share > MIN && kept && later ? true : `released ${released}, back: webgl ${webgl}, drawn on ${share}; kept in the page ${kept}, let go once out ${later}`;
+    });
+  }
+  for (const [first, then, a, b] of [['backdrop', 'obsidian', backdrop, obsidian], ['obsidian', 'backdrop', obsidian, backdrop]]) {
+    await check(`${then} on a canvas whose ${first} let go of its context draws`, async () => {
+      const cv = fresh();
+      const one = a(cv, { paused: true });
+      await frames(1);
+      cv.remove(); one.stop(); await sleep(20);
+      document.body.append(cv);
+      const two = b(cv, { paused: true });
+      await sleep(50); await frames(3);
+      two.frame(when(b));
+      const share = lit(read(cv).data, [0, 0, 0]), webgl = two.webgl;
+      two.stop(); cv.remove();
+      return webgl && share > MIN ? true : `webgl ${webgl}, drawn on ${share}`;
+    });
+    await check(`${then} after ${first}: the background follows the theme`, async () => {
+      const cv = fresh(); cv.getContext('2d'); // no WebGL: the background is all there is
+      a(cv, {}).stop();
+      const two = b(cv, { theme: 'light' });
+      const light = cv.style.background;
+      two.set({ theme: 'dark' });
+      const dark = cv.style.background;
+      two.stop(); cv.remove();
+      return /243/.test(light) && /\b0, 0, 0\b|#000/.test(dark) ? true : `light ${light}, dark ${dark}`;
+    });
+  }
+  // A shader that doesn't compile: the backdrop shows the background, and what it had made on the GPU is freed.
+  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+    await check(`${name}: a shader that fails frees what was made`, async () => {
+      const P = WebGLRenderingContext.prototype, real = { get: P.getShaderParameter, cp: P.createProgram, dp: P.deleteProgram, cs: P.createShader, ds: P.deleteShader };
+      let fragments = 0, programs = 0, shaders = 0;
+      P.getShaderParameter = function (s, what) { if (what === this.COMPILE_STATUS && this.getShaderSource(s).includes('gl_FragColor') && ++fragments === 2) return false; return real.get.call(this, s, what); };
+      P.createProgram = function () { programs++; return real.cp.call(this); };
+      P.deleteProgram = function (p) { if (p) programs--; return real.dp.call(this, p); };
+      P.createShader = function (t) { shaders++; return real.cs.call(this, t); };
+      P.deleteShader = function (s) { if (s) shaders--; return real.ds.call(this, s); };
+      const warn = console.warn; console.warn = () => {};
+      let b, cv;
+      try { cv = fresh(); b = make(cv, { paused: true }); }
+      finally { Object.assign(P, { getShaderParameter: real.get, createProgram: real.cp, deleteProgram: real.dp, createShader: real.cs, deleteShader: real.ds }); console.warn = warn; }
+      const webgl = b.webgl;
+      b.stop(); cv.remove();
+      return !webgl && programs === 0 && shaders === 0 ? true : `webgl ${webgl}; left on the GPU: ${programs} programs, ${shaders} shaders`;
+    });
+  }
 }
+
+// tokens.css says what tokens.js says: each colour and ease, under --atem-<name> (and the CSS has none of its own).
+await check('tokens: tokens.css and tokens.js say the same', async () => {
+  const { colors, ease } = await import('../src/tokens.js');
+  const s = new CSSStyleSheet(); s.replaceSync(await (await fetch('../src/tokens.css')).text());
+  const root = [...s.cssRules].find((r) => r.selectorText === ':root'), css = {};
+  for (const p of root.style) if (p.startsWith('--atem-')) css[p.slice(7)] = root.style.getPropertyValue(p).trim();
+  const js = { ...colors, ...Object.fromEntries(Object.entries(ease).map(([k, v]) => [`ease-${k}`, v])) };
+  const norm = (v) => v.replace(/\s+/g, '').toLowerCase();
+  const out = [];
+  for (const [k, v] of Object.entries(js)) if (norm(css[k] || '') !== norm(v)) out.push(`${k}: tokens.js ${v}, tokens.css ${css[k]}`);
+  const fonts = ['mono', 'sans', 'display'];
+  for (const k of Object.keys(css)) if (!(k in js) && !fonts.includes(k)) out.push(`--atem-${k} is only in tokens.css`);
+  for (const k of fonts) if (!css[k]) out.push(`no --atem-${k}`);
+  return out.length ? out.join('; ') : true;
+});
+
+// The playground (demo.html, `npm run demo`) loads without an error and draws every product's marks.
+await check('demo.html loads, without errors, with every mark', async () => {
+  const html = await (await fetch('../demo.html')).text();
+  const watch = `<base href="${new URL('../', location.href)}"><script>window.errors = []; addEventListener('error', (e) => errors.push(e.message || String(e))); addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));<\/script>`;
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width: 1200px; height: 800px';
+  frame.srcdoc = html.replace('<head>', '<head>' + watch);
+  document.body.append(frame);
+  await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+  const w = frame.contentWindow, want = Object.keys(mark.products).length * 5;
+  let marks = 0;
+  for (let k = 0; k < 100 && (marks = w.document.querySelectorAll('#marks canvas').length) < want; k++) await sleep(50);
+  await sleep(200);
+  const errors = [...w.errors];
+  frame.remove();
+  if (errors.length) return `errors: ${errors.join('; ')}`;
+  return marks === want ? true : `${marks} marks drawn, not ${want}`;
+});
 
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });
 </script>
