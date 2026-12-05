@@ -1,6 +1,6 @@
 /* The name in HTML: ATEM in Mona Sans at its heaviest and widest, and a blinking block cursor standing on its baseline,
-   as tall as the name's em (the home page's slab). On a product's page, ATEM in grey, an upright bar and the product
-   in its own face and colour, then the product's cursor: data-of="ns" (North Star) or data-of="orrery" (Orrery).
+   as tall as the name's em (the home page's slab). On a product's page, ATEM and an upright bar in the name's colour, then
+   the product in its own face and colour, then the product's cursor: data-of="ns" (North Star) or data-of="orrery" (Orrery).
    Needs fonts.css (Mona Sans, JetBrains Mono, Major Mono Display). The font size is the mono size m, as in mark.js.
 
    <a class="name" href="/"><span class="lab">ATEM</span><span class="slash"></span></a>
@@ -10,14 +10,12 @@
 /* With a product: ATEM's capitals as tall as the label's (Mona Sans 0.729 em, JetBrains Mono 0.741, Major Mono 0.711). */
 .name[data-of=ns] .lab { font-size: 1.016em; }
 .name[data-of=orrery] .lab { font-size: 0.878em; }
-/* The bar between ATEM and the product: upright, as tall as the cursor and level with it. */
+/* The bar between ATEM and the product: upright, in ATEM's colour, as tall as the cursor and level with it. */
 .name .slash { position: relative; top: 0.18em; width: 0.09em; height: 1.04em; margin: -1.04em 0.32em 0; background: currentColor; }
 .name:not([data-of]) .slash { display: none; }
-.name[data-of] .lab { color: var(--atem-dim, #8a8a8a); transition: color 120ms; }
-.name[data-of]:hover .lab { color: var(--atem-white, #fff); }
 .name[data-of=ns] { --tone: var(--atem-cyan, #2de2e6); }
 .name[data-of=orrery] { --tone: var(--atem-orrery, #e8264f); }
-.name[data-of] .slash, .name[data-of] .of { color: var(--tone); }
+.name[data-of] .of { color: var(--tone); }
 .name[data-of=ns] .of { font: 400 1em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
 .name[data-of=orrery] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
 /* The block cursor: 0.52 × 1.04 of m. After a product it is a terminal cell (its foot 0.18 m under the baseline);

@@ -230,8 +230,8 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', still = fal
   ctx.restore();
 }
 
-// The name, as the site sets it: ATEM in Mona Sans at its heaviest and widest; for a product, ATEM in grey, an upright
-// bar and the product's label in its own face; then the cursor, 0.52 × 1.04 of the mono size m. Alone, ATEM is as tall
+// The name, as the site sets it: ATEM in Mona Sans at its heaviest and widest; for a product, ATEM and an upright bar
+// in the name's ink, then the product's label in its own face and colour; then the cursor, 0.52 × 1.04 of the mono size m. Alone, ATEM is as tall
 // as the cursor (1.04 m) and the cursor stands on its baseline, as the home page's slab does; so that a box 1.04 m tall
 // with `base` at 0.86 m holds either, ATEM alone sits 0.18 m below `base`. With a product ATEM shares the label's
 // baseline, at the size whose capitals stand as tall as the label's.
@@ -277,12 +277,12 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
   const s = atemSize(m, product);
   ctx.font = atemFont(s);
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${ATEM_TRACK * s}px`;
-  ctx.fillStyle = product === 'atem' ? ink : '#8a8a8a';
+  ctx.fillStyle = ink;
   ctx.fillText(ATEM, x + ATEM_LEFT * s, product === 'atem' ? base + 0.18 * m : base);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   if (product !== 'atem') {
-    // The bar: upright, as tall as the cursor, in the product's colour.
-    ctx.fillStyle = toneInk; ctx.fillRect(x + L.atemW + BAR.gap * m, base - 0.86 * m, BAR.w * m, 1.04 * m);
+    // The bar: upright, as tall as the cursor, in ATEM's ink; the product's colour starts after it.
+    ctx.fillRect(x + L.atemW + BAR.gap * m, base - 0.86 * m, BAR.w * m, 1.04 * m);
     ctx.font = productFont(product, m);
     if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
     ctx.fillStyle = toneInk; ctx.fillText(P.label, x + L.atemW + (2 * BAR.gap + BAR.w) * m, base);

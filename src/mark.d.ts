@@ -32,7 +32,7 @@ export type WordOptions = {
   x?: number;
   /** The baseline's y. The cursor's top is 0.86 m above it, its foot 0.18 m below. */
   base: number;
-  /** Whose name: ATEM alone, or ATEM, an upright bar and the product's label. Default 'atem'. */
+  /** Whose name: ATEM alone, or ATEM, an upright bar (both in the name's ink) and the product's label in its colour. Default 'atem'. */
   product?: ProductKey;
   /** The cursor after the name. solid: the product's colour; colour: filled with the field's colours. Default 'solid'. */
   variant?: 'solid' | 'colour';
