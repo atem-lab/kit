@@ -12,6 +12,9 @@ export const colors = {
   yellow: '#ffd23f',
   green: '#3dff8a',
   orrery: '#e8264f',
+  // The home page's warm white (text on the stone, cards) and the darker paper of its last sheet.
+  paper: '#f2f0ea',
+  sheet: '#dcd8cc',
 };
 
 export const ease = {

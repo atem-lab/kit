@@ -3,6 +3,7 @@ export type Product = { name: string; label?: string; slug?: string; ink: string
 export const colors: {
   black: string; white: string; fg: string; dim: string; line: string;
   cyan: string; blue: string; magenta: string; yellow: string; green: string; orrery: string;
+  paper: string; sheet: string;
 };
 export const ease: { out: string; move: string };
 export const products: Record<ProductKey, Product>;

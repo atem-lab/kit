@@ -642,11 +642,24 @@ await check('backdrop: the same options every frame draw nothing new', async () 
 
 // Fonts: the name and labels wait for their face; text shows at once in a fallback with Inter's lines.
 await check('fonts: block for the name and labels, swap for Inter', () => {
-  const want = { Michroma: 'block', 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap' };
+  const want = { Michroma: 'block', 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap', 'Mona Sans': 'swap' };
   const got = {};
   for (const f of document.fonts) got[f.family.replace(/["']/g, '')] = f.display;
   const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${k} ${got[k]} (not ${v})`);
   return wrong.length ? wrong.join('; ') : true;
+});
+// Mona Sans is one variable face: its Latin and Latin Extended files both load, and its width and weight axes move.
+await check('fonts: Mona Sans, both files and both axes', async () => {
+  await document.fonts.load('900 20px "Mona Sans"', 'Aa');
+  await document.fonts.load('900 20px "Mona Sans"', 'ş');
+  const faces = [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === 'Mona Sans');
+  const out = [];
+  if (faces.length !== 2) out.push(`${faces.length} faces, not 2`);
+  for (const f of faces) if (f.status !== 'loaded') out.push(`a face is ${f.status}`);
+  const w = (stretch, weight) => { const d = document.createElement('span'); d.textContent = 'WHO WE ARE'; Object.assign(d.style, { fontFamily: '"Mona Sans", monospace', fontSize: '40px', fontStretch: stretch, fontWeight: weight, whiteSpace: 'nowrap', position: 'absolute' }); document.body.append(d); const r = d.getBoundingClientRect().width; d.remove(); return r; };
+  if (!(w('75%', 900) < w('125%', 900) * 0.8)) out.push(`width axis: 75 % ${w('75%', 900).toFixed(0)} px, 125 % ${w('125%', 900).toFixed(0)} px`);
+  if (!(w('100%', 200) < w('100%', 900) * 0.98)) out.push(`weight axis: 200 ${w('100%', 200).toFixed(0)} px, 900 ${w('100%', 900).toFixed(0)} px`);
+  return out.length ? out.join('; ') : true;
 });
 await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   const face = [...document.fonts].find((f) => f.family.replace(/["']/g, '') === 'Inter Fallback');
