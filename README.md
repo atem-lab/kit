@@ -12,7 +12,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/tokens.js` · `src/tokens.css` | Colours, easings, the products (name, label, slug, colour, shades), the blink. |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
-| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the still colour cursor, on nothing) and link preview, drawn by `mark.js`. |
+| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
 | `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, the agent's moods, every mark. |
 
@@ -138,7 +138,7 @@ An agent of its own (North Star's mascot, with its moods) builds on the same par
 A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
 
 - **solid**: the cursor in the product's colour, blinking (on 55 % of 1.1 s). ATEM white `#ffffff`, North Star cyan `#2de2e6`, Orrery red `#e8264f`.
-- **colour**: the cursor filled with the field's colours, **never blinking**: all of them for ATEM, shades of blue for North Star, shades of red for Orrery. It flows on screens; `still: true`, for print, files and link previews, is the favicon's picture (below), so a file shows the cursor a tab shows.
+- **colour**: the cursor filled with the product's colours, **never moving**: all of the field's colours for ATEM, shades of blue for North Star, shades of red for Orrery. It is the favicon's picture (below) wherever it is, so a file, a link preview, an icon and a tab show the same cursor. The one cursor that moves is the solid one, which blinks.
 
 ```js
 import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (North Star), 'orrery'
@@ -150,18 +150,17 @@ mark.icon(ctx, 32, { product: 'ns' });               // a favicon on a 32 × 32 
 mark.icon(ctx, 180, { product: 'ns', variant: 'fav', mode: 'bleed' });   // a touch icon: that cursor on a black square
 link.href = 'data:image/svg+xml,' + encodeURIComponent(mark.faviconSvg('ns'));   // the favicon as SVG
 
-// A still logo on a canvas that holds it exactly: the name, then the favicon's cursor.
+// A logo on a canvas that holds it exactly: the name, then the favicon's cursor.
 const m = 48;                                        // the mono size in px; the cursor is 0.52 m × 1.04 m
 canvas.width = Math.ceil(mark.wordWidth(ctx, { m, product: 'ns' }));
 canvas.height = Math.ceil(1.04 * m);
-mark.word(ctx, { m, base: 0.86 * m, product: 'ns', variant: 'colour', still: true });   // light: true for dark letters
+mark.word(ctx, { m, base: 0.86 * m, product: 'ns', variant: 'colour' });   // light: true for dark letters
 
 await document.fonts.load('500 20px "Geist Mono"');  // the link preview's address
 mark.og(ctx, 1200, 630, 'ns');                       // the link preview, on a 1200 × 630 canvas
 
-// On a page: the solid cursor blinks; with variant: 'colour' it flows and never blinks.
+// On a page: the solid cursor blinks (the colour one, drawn once, stays as it is).
 function frame(t) {
-  mark.step();                                       // moves the flowing colours, once per frame
   ctx.clearRect(0, 0, canvas.width, canvas.height);  // word() draws over what is there
   mark.word(ctx, { m, base: 0.86 * m, product: 'ns', on: mark.blinkOn(t) });
   requestAnimationFrame(frame);
@@ -169,8 +168,7 @@ function frame(t) {
 requestAnimationFrame(frame);
 ```
 
-`mark.tick()` goes up each time the flowing colours have moved: a page with many marks redraws a flowing one only
-then, a solid one when `blinkOn(t)` turns, a still one once (`demo.html` does).
+A page with many marks redraws a solid one only when `blinkOn(t)` turns, a colour one once (`demo.html` does).
 
 The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `variant: 'fav'` with `mode: 'bleed'`.
 
@@ -255,8 +253,8 @@ meet another version's.
 - **The mark**: the products are `atem`, `ns` and `orrery`, and `name.css` gives each its colour and face by that key;
   the blink says the same in `tokens.js`, `tokens.css` and `name.css` (on 55 % of 1.1 s). Every product's favicon is
   right to the pixel, edge to edge, in its own colours, and its SVG the same picture. Each colour cursor is in its own
-  shades (blues, reds, many colours for ATEM); a still one is the favicon's picture (in an icon and after the name)
-  and holds still while a flowing one moves. Bleed icons are sharp at 180 and 192 px; a touch icon is the favicon's
+  shades (blues, reds, many colours for ATEM), is the favicon's picture (in an icon and after the name) and never
+  moves. Bleed icons are sharp at 180 and 192 px; a touch icon is the favicon's
   cursor on black and nothing else. Measuring the name leaves the canvas's font as it was.
 
 The pictures go to `dist/check/` (CI keeps them as an artifact). `npm run icons` stops rather than draw colour cursors

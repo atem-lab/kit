@@ -19,11 +19,11 @@ for (const p of Object.keys(mark.products)) {
   // Maskable is the same picture on purpose: the black reaches every edge, and the cursor (34.5–65.5 × 19–81 of 100)
   // lies inside the safe circle (radius 40 round the middle; its corners are 34.7 away), however Android crops it.
   out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, variant: 'fav', mode: 'bleed' }));
-  // The logo as a file: the name and the still colour cursor on nothing, cut to its edges (the cursor is 512 px tall).
+  // The logo as a file: the name and the colour cursor on nothing, cut to its edges (the cursor is 512 px tall).
   // White letters for a dark ground, dark ones (-light) for a light ground.
   const m = 512 / 1.04, probe = document.createElement('canvas').getContext('2d');
   const w = Math.ceil(mark.wordWidth(probe, { m, product: p }));
-  for (const light of [false, true]) out[`${dir}logo${light ? '-light' : ''}.png`] = png(w, 512, (ctx) => mark.word(ctx, { m, base: 0.86 * m, product: p, variant: 'colour', still: true, light }));
+  for (const light of [false, true]) out[`${dir}logo${light ? '-light' : ''}.png`] = png(w, 512, (ctx) => mark.word(ctx, { m, base: 0.86 * m, product: p, variant: 'colour', light }));
   out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
 }
 document.getElementById('out').textContent = JSON.stringify(out);

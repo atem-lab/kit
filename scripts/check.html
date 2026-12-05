@@ -272,21 +272,18 @@ for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 23
     return sum / p.length < 2 && worst < 40 ? true : `favicon.svg is not the canvas's picture: mean ${(sum / p.length).toFixed(2)}, worst ${worst}`;
   });
 }
-// The colour cursor is filled; a still one holds still while time goes by and the flowing one moves.
-await check('colour cursor fills and holds still', async () => {
-  const draw = (still) => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { variant: 'colour', still, mode: 'bleed' }); return cv; };
-  const a = draw(true), flowA = draw(false).toDataURL();
-  await sleep(400); mark.step();
-  const b = draw(true), flowB = draw(false).toDataURL();
+// The colour cursor is filled, and never moves: the same picture however much time goes by.
+await check('colour cursor fills and never moves', async () => {
+  const draw = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { variant: 'colour', mode: 'bleed' }); return cv; };
+  const a = draw(); await sleep(400); const b = draw();
   const mid = [...a.getContext('2d').getImageData(50, 50, 1, 1).data];
   if (mid[0] + mid[1] + mid[2] < 60) return `the middle of the cursor is ${mid}`;
-  if (a.toDataURL() !== b.toDataURL()) return 'the still cursor moved';
-  return flowA !== flowB ? true : 'the flowing cursor did not move';
+  return a.toDataURL() === b.toDataURL() ? true : 'the colour cursor moved';
 });
 
-// A still colour cursor is the favicon's picture, in an icon and after the name: a file shows the cursor a tab shows.
+// The colour cursor is the favicon's picture, in an icon and after the name: a file shows the cursor a tab shows.
 for (const product of Object.keys(mark.products)) {
-  await check(`still colour cursor is the favicon's picture, ${product}`, () => {
+  await check(`colour cursor is the favicon's picture, ${product}`, () => {
     const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv.getContext('2d'); };
     const differs = (ctx, x, y, w, h, name) => {
       const f = canvas(h, h); mark.icon(f, h, { product });
@@ -295,9 +292,9 @@ for (const product of Object.keys(mark.products)) {
       for (let i = 0; i < p.length; i++) sum += Math.abs(p[i] - q[i]);
       return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
     };
-    const ic = canvas(100, 100); mark.icon(ic, 100, { product, variant: 'colour', still: true, mode: 'bleed' });
+    const ic = canvas(100, 100); mark.icon(ic, 100, { product, variant: 'colour', mode: 'bleed' });
     const m = 50, wd = canvas(900, 60), cx = mark.wordWidth(wd, { m, product }) - 0.52 * m, x = Math.ceil(cx) - cx;
-    mark.word(wd, { m, x, base: 0.86 * m + 4, product, variant: 'colour', still: true });
+    mark.word(wd, { m, x, base: 0.86 * m + 4, product, variant: 'colour' });
     return differs(ic, 39, 28, 22, 44, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
   });
 }
@@ -306,7 +303,7 @@ for (const product of Object.keys(mark.products)) {
 for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-    mark.icon(cv.getContext('2d'), 100, { product, variant: 'colour', still: true, mode: 'bleed' });
+    mark.icon(cv.getContext('2d'), 100, { product, variant: 'colour', mode: 'bleed' });
     const d = cv.getContext('2d').getImageData(42, 31, 16, 38).data;
     shots[`colour-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
     for (let i = 0; i < d.length; i += 4) {
@@ -318,7 +315,7 @@ for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h)
 }
 await check('colour cursor: ATEM\'s has many colours', () => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-  mark.icon(cv.getContext('2d'), 100, { variant: 'colour', still: true, mode: 'bleed' });
+  mark.icon(cv.getContext('2d'), 100, { variant: 'colour', mode: 'bleed' });
   const d = cv.getContext('2d').getImageData(40, 29, 20, 42).data, bins = new Set();
   for (let i = 0; i < d.length; i += 4) { const h = hue(d[i], d[i + 1], d[i + 2]); if (h >= 0) bins.add(Math.floor(h / 30)); }
   return bins.size >= 3 ? true : `only ${bins.size} hues`;

@@ -99,9 +99,8 @@ panel.addEventListener('input', (e) => {
 panel.querySelectorAll('input').forEach((i) => (i.nextElementSibling.textContent = i.value));
 show();
 
-// Every product's mark. As icons: solid (blinking), colour (flowing, never blinking), the still one as the touch and app
-// icons draw it (the favicon's cursor on a black square), and the favicon alone. Then the name with each cursor: solid,
-// flowing and still.
+// Every product's mark. As icons: solid (blinking), colour (never moving), as the touch and app icons draw it (the
+// favicon's cursor on a black square), and the favicon alone. Then the name with each cursor: solid and colour.
 await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [], S = 96, M = 32;
 const add = (line, k, p, v, w, h) => {
@@ -115,22 +114,21 @@ for (const p of Object.keys(products)) {
   for (const v of ['solid', 'colour', 'touch icon', 'favicon']) add(icons, 'icon', p, v, S, S);
   // A name's canvas: its width and a little room, 1.3 m tall with the baseline at m.
   const w = Math.ceil(mark.wordWidth(probe, { m: M, product: p }) + 0.1 * M);
-  for (const v of ['solid', 'colour', 'still']) add(names, 'word', p, v, w, Math.ceil(1.3 * M));
+  for (const v of ['solid', 'colour']) add(names, 'word', p, v, w, Math.ceil(1.3 * M));
 }
-// A solid one is drawn again when its blink turns, a flowing one when the field has stepped, a still one once; a name
+// A solid one is drawn again when its blink turns, a colour one once; a name
 // also when the theme changes (dark letters on the light page).
 function draw(o, t) {
   const solid = o.v === 'solid', on = !solid || mark.blinkOn(t), light = o.k === 'word' && document.body.dataset.theme === 'light';
-  const key = `${on}|${o.v === 'colour' ? mark.tick() : 0}|${light}`;
+  const key = `${on}|${light}`;
   if (key === o.key) return; o.key = key;
   if (o.k === 'word') {
     o.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); o.ctx.clearRect(0, 0, o.c.width, o.c.height);
-    mark.word(o.ctx, { m: M, base: M, product: o.p, variant: solid ? 'solid' : 'colour', still: o.v === 'still', on, light });
+    mark.word(o.ctx, { m: M, base: M, product: o.p, variant: solid ? 'solid' : 'colour', on, light });
   } else if (o.v === 'favicon') mark.icon(o.ctx, o.c.width, { product: o.p });
   else mark.icon(o.ctx, o.c.width, { product: o.p, variant: o.v === 'touch icon' ? 'fav' : o.v, mode: 'bleed', on });
 }
 (function frame(t) {
-  mark.step();
   for (const o of all) draw(o, t);
   requestAnimationFrame(frame);
 })(0);

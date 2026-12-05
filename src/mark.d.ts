@@ -6,13 +6,11 @@ export type IconOptions = {
   /** Whose mark. Default 'atem'. */
   product?: ProductKey;
   /**
-   * The cursor in mode 'bleed'. solid: the product's colour; colour: filled with the field's colours (all of them for
-   * ATEM, the product's shades for the others); fav: the favicon's picture, bigger (62 % of the height, the others
+   * The cursor in mode 'bleed'. solid: the product's colour; colour: the favicon's picture (all of the field's colours
+   * for ATEM, the product's shades for the others), never moving; fav: the favicon's picture, bigger (62 % of the height, the others
    * 44 %), as the touch and app icons have it. Mode 'fav' draws the favicon whatever this is. Default 'solid'.
    */
   variant?: 'solid' | 'colour' | 'fav';
-  /** With variant 'colour': true holds still, as the favicon's picture; false flows (see step). Default false. */
-  still?: boolean;
   /**
    * fav: the favicon, the colour cursor alone on nothing, 8 × 16 on a 16-px grid (at x 4, y 0), always the same
    * picture. bleed: a full black square with the cursor in its middle (iOS, Android and macOS round the corners
@@ -34,28 +32,18 @@ export type WordOptions = {
   base: number;
   /** Whose name: ATEM alone, or ATEM, an upright bar (both in the name's ink) and the product's label in its colour. Default 'atem'. */
   product?: ProductKey;
-  /** The cursor after the name. solid: the product's colour; colour: filled with the field's colours. Default 'solid'. */
+  /** The cursor after the name. solid: the product's colour; colour: the favicon's picture (the logo for files). Default 'solid'. */
   variant?: 'solid' | 'colour';
-  /** With variant 'colour': true holds still, as the favicon's picture (the logo for files); false flows (see step). Default false. */
-  still?: boolean;
   /** false: the blink's off frame, the solid cursor left out. The colour cursor never blinks. Default true. */
   on?: boolean;
   /** true: dark letters (#111111), for a light ground; false: white ones. A product's own colour stays. Default false. */
   light?: boolean;
 };
 /**
- * Advance the flowing colour cursors to now; call once per animation frame. True when they moved (they step 30 times a
- * second). Before a flowing colour cursor has been drawn there is nothing to move: false, and no WebGL context is made.
+ * The colour cursor's fill in the rectangle x, y, w, h (the cursor is 1 : 2): the favicon's picture laid over it, all
+ * of the field's colours for ATEM, the product's shades for the others. product: default 'atem'.
  */
-export function step(): boolean;
-/** Counts the steps of the flowing colour cursors (0 before one is drawn): redraw a flowing one when it changes. */
-export function tick(): number;
-/**
- * The colour cursor's fill in the rectangle x, y, w, h (the cursor is 1 : 2): the field's colours as one smooth wash,
- * all of them for ATEM, the product's shades for the others; with still, the favicon's picture laid over the
- * rectangle. Without WebGL a flowing one is the product's colour, flat. product: default 'atem'; still: default false.
- */
-export function wash(ctx: Ctx, x: number, y: number, w: number, h: number, product?: ProductKey, still?: boolean): void;
+export function wash(ctx: Ctx, x: number, y: number, w: number, h: number, product?: ProductKey): void;
 /**
  * An icon, px device pixels square, drawn from the canvas's top left corner whatever the context's transform is; what
  * was there is cleared first. With no options: ATEM's favicon.
