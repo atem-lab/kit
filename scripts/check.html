@@ -1463,6 +1463,28 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     c.stop(); cv.remove();
     return out.length ? out.join('; ') : true;
   });
+  // The site reads time at once after set({ start }) or at(t) (the North Star opening measured the field's pace from it):
+  // it must say the new moment before a frame is drawn, not the last frame's (paused, that was seconds old).
+  await check('carve: time says a new start at once, paused or not, before a frame is drawn', async () => {
+    const cv = fresh(), c = carve(cv, { paused: true, start: 40 }), out = [];
+    await frames(4);
+    c.set({ start: 70 }); if (c.time !== 70) out.push(`paused, set({ start: 70 }): time ${c.time}`);
+    c.set({ paused: false, start: 100, fresh: true }); if (c.time !== 100) out.push(`started at 100: time ${c.time}`);
+    await frames(3); const t = c.time;
+    if (!(t >= 100 && t < 101)) out.push(`after 3 frames: time ${t}`);
+    c.stop(); cv.remove();
+    return out.length ? out.join('; ') : true;
+  });
+  await check('obsidian: at(t) says t at once, before a frame is drawn, paused or not', async () => {
+    const out = [];
+    for (const paused of [false, true]) {
+      const cv = fresh(), o = obsidian(cv, { paused });
+      await frames(3);
+      o.at(321); if (o.time !== 321) out.push(`${paused ? 'paused' : 'running'}: time ${o.time} right after at(321)`);
+      o.stop(); cv.remove();
+    }
+    return out.length ? out.join('; ') : true;
+  });
   await check('obsidian: time says its clock, at(t) goes on from t', async () => {
     const cv = fresh(), o = obsidian(cv);
     await frames(3);

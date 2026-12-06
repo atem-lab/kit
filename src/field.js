@@ -671,6 +671,9 @@ function ticker(canvas, b) {
     wake,
     /** Draw the moment t now. */
     draw(t) { b.resize(); last = t; dirty = false; b.render(t); },
+    /** Go on from the moment t: it is the moment now (time says it at once, paused it is the one drawn), and the next
+     * frame draws it. */
+    seek(t) { flowed = last = t; dirty = true; if (!ticking) wake(); },
     get last() { return last; },
     get flowed() { return flowed; },
     set flowed(t) { flowed = t; },

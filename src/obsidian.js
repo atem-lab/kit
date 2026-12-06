@@ -324,7 +324,7 @@ export function obsidian(canvas, options = {}) {
   };
   // Inside carve it has no frames of its own: it draws when carve asks.
   let drawn = 0;
-  frames = room ? { touch() {}, wake() {}, draw(t) { resize(); drawn = t; render(t); }, get last() { return drawn; }, flowed: START, stop() {} } : ticker(canvas, spec);
+  frames = room ? { touch() {}, wake() {}, draw(t) { resize(); drawn = t; render(t); }, seek(t) { drawn = t; }, get last() { return drawn; }, flowed: START, stop() {} } : ticker(canvas, spec);
 
   const api = {
     /** Change any option; the rest keep theirs. */
@@ -337,8 +337,8 @@ export function obsidian(canvas, options = {}) {
     frame(t) { if (!Number.isFinite(t)) return; held.ready(); frames.draw(t); },
     /** The field's time now, in seconds (to hand to another page or backdrop). */
     get time() { return frames.last || stepped; },
-    /** Its own clock goes on from t seconds (as another page or backdrop left the field). */
-    at(t) { if (!Number.isFinite(t)) return; frames.flowed = stepped = t; steppedAt = performance.now(); frames.touch(); },
+    /** Its own clock goes on from t seconds (as another page or backdrop left the field); time says t at once. */
+    at(t) { if (!Number.isFinite(t)) return; stepped = t; steppedAt = performance.now(); frames.seek(t); },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!held.gpu; },

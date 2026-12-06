@@ -294,7 +294,9 @@ export function carve(canvas, options = {}) {
       const { fresh, ...rest } = next || {};
       const before = o.theme;
       apply(rest);
-      if ('start' in rest) { flowed = stepped = num(o.start, 0, DEFAULTS.start); }
+      // A new start is the moment now: time says it at once (not the last frame's, which held paused may be long gone),
+      // and held paused it is the one drawn.
+      if ('start' in rest) { flowed = stepped = last = num(o.start, 0, DEFAULTS.start); }
       if (fresh && held.gpu) held.gpu.fresh = true;
       if (o.theme !== before) { paper = paint(null, THEMES[o.theme]); stone.set({ theme: o.theme }); ascii.set({ theme: o.theme }); glyphs(); }
       if ('dim' in rest) eased.dimAt(o.dim);
