@@ -31,7 +31,7 @@
 // of its context, and any backdrop takes it back.
 import { obsidian } from './obsidian.js';
 import { backdrop } from './backdrop.js';
-import { PRINT_GLSL, RAMP, THEMES, hexLin, life, program, quad } from './field.js';
+import { PRINT_GLSL, RAMP, THEMES, life, program, quad } from './field.js';
 
 const { claim, ground, easing, sizeCanvas, num, defaulted } = life;
 
@@ -41,7 +41,7 @@ const DEFAULTS = { theme: 'dark', cell: 9, live: 1, face: 'glyphs', start: 40, d
 // how much of the colour's grey is taken out (toward the field's own hue).
 const CALM = { speed: 0.57, density: 1, body: 2.6, shine: 1.5, low: 0.06, gain: 1, vivid: 0 };
 const LIVE = { speed: 1.3, density: 1.55, body: 6, shine: 1.5, low: 0.018, gain: 1.45, vivid: 1 };
-/** A sweep's defaults: 1.4 s, a ring of glyphs at its edge (the wave). */
+/** A sweep's defaults: 1.4 s, its edge a clean circle (the wave): nothing drawn at the front. */
 export const SWEEP = { duration: 1.4, edge: 'wave' };
 const EDGES = { wave: 1, melt: 2 };
 const FPS = 30;
@@ -89,7 +89,6 @@ const SHOW_FS = `${HEAD}
 uniform sampler2D uCells, uObs, uGlyphs;
 uniform float uMode, uProg, uInv, uLow, uGain, uEdgeMode, uDim;
 uniform vec2 uOrigin;
-uniform vec3 uEdge;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y); }
 vec4 cellAt(vec2 c) { return texture2D(uCells, (c + 0.5) / uGrid); }
@@ -103,7 +102,7 @@ void main() {
   float v = smoothstep(uLow, 0.75, s / 16.0);
   // The stone as obsidian draws it (so it is the home page's to the pixel).
   vec3 hue = c0.rgb * c0.rgb, stone = texture2D(uObs, p / uRes).rgb;
-  float ring = 0.0, k = 1.0;
+  float k = 1.0;
   if (uMode > 0.5) {
     // How far the front has to go to this cell: 0 … 1 from the point to the farthest corner, its line wavering a little.
     vec2 cc = (cell + 0.5) * uCell / uRes, asp = vec2(uRes.x / uRes.y, 1.0), d = (cc - uOrigin) * asp;
@@ -114,12 +113,6 @@ void main() {
     // k > 0: the glyphs' side (behind the front; ahead of it, going back to the stone).
     k = uProg * 1.32 - (th + 0.04);
     if (uInv > 0.5) k = -k;
-    if (uEdgeMode < 1.5 && k > 0.0) {
-      // Wave: a ring of glyphs, at its heaviest at the front, settling into the field behind it.
-      ring = exp(-k / 0.06) + 0.35 * exp(-pow((k - 0.14) / 0.035, 2.0));
-      v = max(v, min(ring, 1.0) * 0.98);
-      hue = mix(hue, mix(uEdge, vec3(1.0), 0.25), min(ring, 1.0) * 0.8);
-    }
     if (uEdgeMode > 1.5 && k > 0.0 && k < 0.16) {
       // Melt: the stone itself is set in glyphs first (its light, its colour), then turns into the field.
       float t = smoothstep(0.0, 0.16, k), sa = 0.0; vec3 sc = vec3(0.0);
@@ -132,7 +125,7 @@ void main() {
   float idx = v < 0.015 ? 0.0 : 1.0 + floor(pow(v, 0.85) * 7.99);
   float g = idx < 0.5 ? 0.0 : texture2D(uGlyphs, vec2((idx + f.x) / 11.0, 1.0 - f.y)).a;
   vec3 paper = lin(uPaper);
-  vec3 carved = uLight > 0.5 ? printed(hue, g * (0.28 + 0.67 * v), paper, 1.0) : hue * g * (0.3 + 0.7 * v) * uGain * (1.0 + min(ring, 1.0) * 0.6);
+  vec3 carved = uLight > 0.5 ? printed(hue, g * (0.28 + 0.67 * v), paper, 1.0) : hue * g * (0.3 + 0.7 * v) * uGain;
   vec3 col = toSrgb(carved);
   if (uMode > 1.5) col = stone;
   else if (uMode > 0.5) {
@@ -269,7 +262,6 @@ export function carve(canvas, options = {}) {
     gl.uniform2f(x.uOrigin, sweep ? sweep.origin[0] : 0.5, sweep ? sweep.origin[1] : 0.5);
     gl.uniform1f(x.uEdgeMode, sweep ? EDGES[sweep.edge] : 0);
     gl.uniform1f(x.uLow, s.low); gl.uniform1f(x.uGain, s.gain); gl.uniform1f(x.uDim, eased.dim.value);
-    gl.uniform3fv(x.uEdge, hexLin(o.theme === 'light' ? '#0095ad' : '#2de2e6'));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

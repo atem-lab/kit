@@ -1,5 +1,5 @@
 import type { Theme } from './field.js';
-/** A sweep's defaults: 1.4 s, a ring of glyphs at its edge (the wave). */
+/** A sweep's defaults: 1.4 s, its edge a clean circle (the wave): nothing drawn at the front. */
 export const SWEEP: { duration: number; edge: CarveEdge };
 export type CarveEdge = 'wave' | 'melt';
 export type CarveOptions = {

@@ -1093,11 +1093,16 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const two = c.options; c.stop(); cv.remove();
     return one.face === 'glyphs' && one.live === 1 && two.face === 'stone' && two.live === 0 ? true : `after the sweeps: ${one.face} ${one.live}, ${two.face} ${two.live}`;
   });
-  // No squares at a sweep's edge any more (the user, 2026-12-06): the wave, a ring of glyphs, is the default.
+  // Nothing drawn at a sweep's edge (the user, 2026-12-06): no squares, no cyan ring; the wave, a clean circle, is the default.
   await check('carve: a sweep\'s edge is the wave; there are no squares', async () => {
     const { SWEEP } = await import('../src/carve.js');
     const cv = fresh(), c = carve(cv), opts = c.options; c.stop(); cv.remove();
     return SWEEP.edge === 'wave' && !('square' in opts) ? true : `SWEEP.edge ${SWEEP.edge}, square option ${'square' in opts}`;
+  });
+  await check('carve: a sweep draws no colour of its own at its front (no cyan ring)', async () => {
+    const src = await (await fetch('../src/carve.js')).text();
+    const own = ['#2de2e6', '#0095ad', 'uEdge;', 'ring ='].filter((x) => src.includes(x));
+    return own.length ? `carve.js still has ${own.join(', ')}` : true;
   });
   await check('carve: the front reaches the farthest corner by the end', async () => {
     const cv = fresh(), c = carve(cv);
