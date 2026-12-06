@@ -1,5 +1,7 @@
 /* ATEM's faces, self-hosted (SIL OFL 1.1, fonts/LICENSE-*.txt). Load from the same origin: no third party sees a visit.
-   JetBrains Mono: code, labels, the cursor's metrics. Inter: text. Geist Mono: small labels.
+   JetBrains Mono: code, labels, the cursor's metrics. Inter: text (with the features a browser turns on by itself,
+   kern, liga, calt and the like; its fractions, numerators, denominators and tabular or proportional figures, which no
+   page asks for, are left out of the file). Geist Mono: small labels.
    Major Mono Display: Orrery's name. Mona Sans: the name (ATEM at 900, width 125 %), the home page's display and text (one variable face, width 75–125 %
    and weight 200–900: font-stretch and font-weight reach every cut; Latin in one file, Latin Extended in another,
    fetched only when a page uses one of its letters; ı, Œ and œ are in the Latin file, so the other leaves them out).
