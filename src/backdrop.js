@@ -53,9 +53,9 @@
 // onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
 // get a new backdrop after stop() (React mounts twice in development); and a canvas stopped out of the page lets go of
 // its context. An option set to undefined is its default.
-import { FIELD_HEAD, PRINT_GLSL, RAMP, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, programs, quad, stopsFrom, target, texture } from './field.js';
+import { FIELD_HEAD, PRINT_GLSL, RAMP, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, quad, stopsFrom, target, texture } from './field.js';
 
-const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep } = life;
+const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep, inside: INSIDE } = life;
 
 export { RAMP, THEMES };
 export const CELL = 9;
@@ -124,16 +124,19 @@ void main() {
 
 export function backdrop(canvas, options = {}) {
   options = options || {};
+  // Inside carve (options[life.inside]: its room, field.js): drawn into a picture of its own (`picture`) in carve's
+  // context, at the size carve gives (room.size()), only when carve asks (frame); built, freed and rebuilt with carve.
+  const room = options[INSIDE] || null;
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background), weight = theme.weight;
   let stopped = false, frames = null;
   const touch = () => { if (frames) frames.touch(); };
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
-  const hold = claim(canvas, { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, depth: false, powerPreference: 'low-power' });
-  const { gl, alpha } = hold;
+  const hold = room ? null : claim(canvas, { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, depth: false, powerPreference: 'low-power' });
+  const { gl, alpha } = room ? { gl: room.gl, alpha: false } : hold;
   // A canvas keeps the context it was first given: one made without alpha can't show the page through.
   const transparent = !!options.transparent && alpha;
   if (options.transparent && !alpha) console.warn('@atem-lab/kit: this canvas had a backdrop without `transparent` before; it stays opaque.');
-  const paint = ground(canvas, transparent), eased = easing(), { tint, dim } = eased, pace = pacer();
+  const paint = room ? (_, th) => hexLin(th.background) : ground(canvas, transparent), eased = easing(), { tint, dim } = eased, pace = pacer();
 
   // Glyph atlas: white glyphs on black, one 64 px square each, drawn on a 2D canvas and uploaded.
   const atlasCanvas = document.createElement('canvas');
@@ -168,18 +171,25 @@ export function backdrop(canvas, options = {}) {
   }
 
   // Everything on the GPU, built at the start and again when a lost context comes back.
+  // Inside carve, the glyphs are drawn into a picture of its own too.
   let held = null;
-  held = keep(canvas, hold, 'the backdrop', () => {
-    const [field, ascii] = programs(gl, [FIELD_FS, ASCII_FS]);
-    return { field, ascii, buffer: quad(gl), atlas: texture(gl), target: texture(gl, false), fbo: gl.createFramebuffer() };
-  }, (gpu) => {
+  const build = ([field, ascii]) => {
+    const gpu = { field, ascii, buffer: quad(gl), atlas: texture(gl), target: texture(gl, false), fbo: gl.createFramebuffer() };
+    if (room) gpu.out = { texture: texture(gl), fbo: gl.createFramebuffer(), w: 0, h: 0 };
+    return gpu;
+  };
+  const free = (gpu) => {
     gl.deleteProgram(gpu.field.p); gl.deleteProgram(gpu.ascii.p);
     gl.deleteBuffer(gpu.buffer); gl.deleteTexture(gpu.atlas); gl.deleteTexture(gpu.target); gl.deleteFramebuffer(gpu.fbo);
-  }, () => {
+    if (gpu.out) { gl.deleteTexture(gpu.out.texture); gl.deleteFramebuffer(gpu.out.fbo); }
+  };
+  const built = () => {
     cols = rows = cellNow = 0;
     uploadAtlas();
     touch();
-  });
+  };
+  const SHADERS = [FIELD_FS, ASCII_FS];
+  held = room ? room.adopt(SHADERS, build, free, built) : keep(canvas, hold, 'the backdrop', build, free, built, () => SHADERS.map((fs) => [fs]));
 
   function apply(next, first = false) {
     // An option set to undefined is its default.
@@ -212,13 +222,15 @@ export function backdrop(canvas, options = {}) {
   // The canvas follows its CSS box at 1–2 canvas px per CSS px, measured each frame (the layout a frame needs anyway).
   // On a machine that can't keep up (field.js's pacer) at half of that, a cell half as many canvas px: the same glyphs
   // at the same size on screen, from a quarter of the pixels.
-  let cols = 0, rows = 0, cellNow = 0;
+  let cols = 0, rows = 0, cellNow = 0, size = { w: 1, h: 1 };
   const cellPx = () => Math.max(1, o.cell * pace.fine);
   function resize() {
-    const { w, h, changed } = sizeCanvas(canvas, pace.fine);
+    const { w, h, changed } = room ? room.size() : sizeCanvas(canvas, pace.fine);
+    size = { w, h };
     if (changed) touch();
     const gpu = held.gpu;
     if (!gpu) return;
+    if (gpu.out && (gpu.out.w !== w || gpu.out.h !== h)) { gpu.out.w = w; gpu.out.h = h; target(gl, gpu.out.texture, gpu.out.fbo, w, h); }
     // The field's target: one texel per cell.
     const cell = cellPx(), c = Math.ceil(w / cell), r = Math.ceil(h / cell);
     if (c !== cols || r !== rows || cell !== cellNow) {
@@ -236,7 +248,7 @@ export function backdrop(canvas, options = {}) {
     const gpu = held.gpu;
     if (!gpu) return;
     const { field, ascii } = gpu;
-    const w = canvas.width, h = canvas.height, light = o.theme === 'light';
+    const { w, h } = size, light = o.theme === 'light';
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -252,7 +264,7 @@ export function backdrop(canvas, options = {}) {
       if (o.field) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.out ? gpu.out.fbo : null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(ascii.p);
     gl.activeTexture(gl.TEXTURE0);
@@ -290,7 +302,8 @@ export function backdrop(canvas, options = {}) {
     still: () => blank && dim.value === 0,
     onGpu: () => !!held.gpu,
   };
-  frames = ticker(canvas, spec);
+  // Inside carve it has no frames of its own: it draws when carve asks.
+  frames = room ? { touch() {}, wake() {}, draw(t) { resize(); render(t); }, last: 0, flowed: 0, stop() {} } : ticker(canvas, spec);
 
   const api = {
     /** Change any option; the rest keep theirs. */
@@ -300,7 +313,7 @@ export function backdrop(canvas, options = {}) {
     /** How much shows, eased: 0 none, 1 all. */
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; frames.wake(); },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
-    frame(t) { if (Number.isFinite(t)) frames.draw(t); },
+    frame(t) { if (!Number.isFinite(t)) return; held.ready(); frames.draw(t); },
     /** Hide or show it cell by cell: 'off' | 'covering' | 'revealing' | 'covered', progress 0..1. */
     setMask(mode, progress = 0) {
       const m = MASK_MODES[mode] ?? 0;
@@ -321,6 +334,8 @@ export function backdrop(canvas, options = {}) {
     },
   };
   spec.api = api;
+  // Inside carve: the picture it drew into (GL's way up: its first row is the bottom), or null before it is built.
+  if (room) Object.defineProperty(api, 'picture', { get: () => (held.gpu ? held.gpu.out.texture : null) });
   return api;
 }
 

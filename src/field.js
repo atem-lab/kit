@@ -242,13 +242,7 @@ export function program(gl, fs, vs = QUAD_VS) {
     gl.deleteProgram(p);
     throw e;
   }
-  const u = {};
-  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) {
-    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
-    u[name] = gl.getUniformLocation(p, name);
-  }
-  return { p, u };
+  return { p, u: uniforms(gl, p) };
 }
 
 // Several programs (program() each), all or none: one that fails throws, and those made before it are freed.
@@ -261,6 +255,64 @@ export function programs(gl, sources, vs = QUAD_VS) {
     throw e;
   }
   return made;
+}
+// A program's uniforms by name.
+function uniforms(gl, p) {
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return u;
+}
+
+// Programs made side by side, on a context that can (KHR_parallel_shader_compile, `ext`): each compiled and linked now,
+// but nothing asked of them (asking whether a shader compiled waits for the compiler, which is what blocked the page)
+// until the driver says all are done (done(), which doesn't wait). finish() then gives them as programs() does: one
+// that failed throws, and none is left on the GPU; asked before they are done it waits for them. cancel() frees them.
+// list: [fragment shader, vertex shader (QUAD_VS when left out)] each.
+function compiling(gl, list, ext) {
+  const jobs = list.map(([fs, vs = QUAD_VS]) => {
+    const p = gl.createProgram(), shaders = [];
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+      shaders.push(s);
+    }
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    return { p, shaders };
+  });
+  // Its shaders (an attached one is freed with its program), and the programs too if they aren't to be kept: once.
+  let freed = false;
+  const free = (programs) => {
+    if (freed) return;
+    freed = true;
+    for (const j of jobs) {
+      for (const s of j.shaders) gl.deleteShader(s);
+      if (programs) gl.deleteProgram(j.p);
+    }
+  };
+  return {
+    done: () => jobs.every((j) => gl.getProgramParameter(j.p, ext.COMPLETION_STATUS_KHR)),
+    finish() {
+      let made = null;
+      try {
+        made = jobs.map(({ p, shaders }) => {
+          for (const s of shaders) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'the shader did not compile (is the WebGL context lost?)');
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'the program did not link');
+          return { p, u: uniforms(gl, p) };
+        });
+        return made;
+      } finally {
+        free(!made);
+      }
+    },
+    cancel: () => free(true),
+  };
 }
 
 // A texture read clamped at its edges, blended (smooth) or not; bound to TEXTURE_2D of the active unit.
@@ -630,27 +682,79 @@ function ticker(canvas, b) {
 // What a backdrop holds on the GPU: made by build() now and again when a lost context comes back (one that throws
 // leaves nothing, with a warning that the background shows instead: `what` could not draw), freed by free(gpu) at
 // stop() while the context is there, which also lets go of the canvas (hold.release()). built() is told each time.
-function keep(canvas, hold, what, build, free, built = () => {}) {
+// shaders(), if given, lists the programs it needs ([fragment shader, vertex shader] each), and build(made) is given
+// them made. On a context that can make them side by side (KHR_parallel_shader_compile) they are, out of the page's
+// way: the page goes on while the driver compiles, asked each animation frame whether it is done, and build() comes
+// then (the canvas shows its background till then, as before any first frame); ready() makes it now, waiting for the
+// compiler (to draw a frame at once). Without it they are made at once, one by one, as programs() makes them.
+function keep(canvas, hold, what, build, free, built = () => {}, shaders = null) {
   const gl = hold.gl;
-  let gpu = null, stopped = false;
-  const make = () => {
-    gpu = null;
-    if (!gl || gl.isContextLost() || stopped) return;
-    try { gpu = build(); } catch (e) { gpu = null; console.warn(`@atem-lab/kit: ${what} could not draw, the background shows instead.`, e); return; }
+  let gpu = null, stopped = false, job = null, poll = 0;
+  const failed = (e) => { gpu = null; console.warn(`@atem-lab/kit: ${what} could not draw, the background shows instead.`, e); };
+  const cancel = () => { if (poll) cancelAnimationFrame(poll); poll = 0; if (job && !gl.isContextLost()) job.cancel(); job = null; };
+  // The programs made (all of them, or none: one that fails throws), then the rest built from them.
+  const finish = (made) => {
+    try { gpu = build(made); } catch (e) {
+      if (made && !gl.isContextLost()) for (const m of made) gl.deleteProgram(m.p);
+      return failed(e);
+    }
     built(gpu);
   };
-  const lost = (e) => { e.preventDefault(); gpu = null; };
+  const ask = () => {
+    poll = 0;
+    if (!job || stopped || gl.isContextLost()) return;
+    if (!job.done()) { poll = requestAnimationFrame(ask); return; }
+    ready();
+  };
+  // Done compiling, or made to be: the programs (waiting for them if they aren't yet), and the rest.
+  function ready() {
+    if (!job) return !!gpu;
+    const j = job;
+    job = null;
+    if (poll) cancelAnimationFrame(poll);
+    poll = 0;
+    let made;
+    try { made = j.finish(); } catch (e) { failed(e); return false; }
+    finish(made);
+    return !!gpu;
+  }
+  const make = () => {
+    cancel();
+    gpu = null;
+    if (!gl || gl.isContextLost() || stopped) return;
+    const list = shaders ? shaders() : null;
+    const ext = list && list.length ? gl.getExtension('KHR_parallel_shader_compile') : null;
+    if (ext) {
+      try { job = compiling(gl, list, ext); } catch (e) { job = null; return failed(e); }
+      poll = requestAnimationFrame(ask);
+      return;
+    }
+    let made;
+    if (list) {
+      made = [];
+      try { for (const [fs, vs] of list) made.push(program(gl, fs, vs)); } catch (e) {
+        for (const m of made) gl.deleteProgram(m.p);
+        return failed(e);
+      }
+    }
+    finish(made);
+  };
+  const lost = (e) => { e.preventDefault(); gpu = null; job = null; if (poll) cancelAnimationFrame(poll); poll = 0; };
   const restored = () => { hold.restored(); make(); };
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
   return {
     get gpu() { return gpu; },
+    /** Whether its programs are being made (side by side) and it isn't built yet. */
+    get pending() { return !!job; },
     make,
+    ready,
     stop() {
       if (stopped) return;
       stopped = true;
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
+      cancel();
       if (gpu && !gl.isContextLost()) free(gpu);
       gpu = null;
       hold.release();
@@ -658,5 +762,31 @@ function keep(canvas, hold, what, build, free, built = () => {}) {
   };
 }
 
+// Parts drawn in another's context, into pictures of their own (carve's obsidian and ASCII backdrop, inside it): a part
+// made with the option [inside]: room takes no canvas of its own, no frames, no lifecycle. Its programs are made with
+// the owner's (room.shaders(), after the owner's own, in its keep), its GPU objects built (room.build(made)), freed
+// (room.free()) and built again with the owner's, when a lost context comes back. room.adopt() is what a part keeps
+// instead of keep(): the same handle.
+const inside = Symbol('inside');
+function room(gl) {
+  const parts = [];
+  return {
+    gl,
+    adopt(sources, build, free, built = () => {}) {
+      const part = { sources, gpu: null, build, free, built };
+      parts.push(part);
+      return { get gpu() { return part.gpu; }, get pending() { return false; }, make() {}, ready: () => !!part.gpu, stop() {} };
+    },
+    shaders: () => parts.flatMap((p) => p.sources.map((fs) => [fs])),
+    build(made) {
+      let i = 0;
+      for (const p of parts) { p.gpu = p.build(made.slice(i, (i += p.sources.length))); p.built(p.gpu); }
+    },
+    free() { for (const p of parts) { if (p.gpu) p.free(p.gpu); p.gpu = null; } },
+    /** The context was lost: what the parts held is gone with it. */
+    drop() { for (const p of parts) p.gpu = null; },
+  };
+}
+
 /** The parts the backdrops are built of (ascii, obsidian, carve; see above). */
-export const life = { claim, ground, easing, pacer, sizeCanvas, box, num, same, defaulted, hook, loop, ticker, keep };
+export const life = { claim, ground, easing, pacer, sizeCanvas, box, num, same, defaulted, hook, loop, ticker, keep, room, inside };

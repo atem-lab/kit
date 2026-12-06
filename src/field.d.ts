@@ -75,6 +75,24 @@ export const life: {
     pace: ReturnType<typeof life.pacer>; eased: ReturnType<typeof life.easing>; api: unknown; start: number;
     resize(): void; render(t: number): void; speed(): number; moment(flowed: number, at: number): number; still(): boolean; onGpu(): boolean;
   }): { touch(): void; wake(): void; draw(t: number): void; readonly last: number; flowed: number; readonly waiting: boolean; stop(): void };
-  /** What a backdrop holds on the GPU: built now and when a lost context comes back, freed at stop() (which also lets go of the canvas). */
-  keep<G>(canvas: HTMLCanvasElement, hold: { gl: WebGLRenderingContext | null; restored(): void; release(): void }, what: string, build: () => G, free: (gpu: G) => void, built?: (gpu: G) => void): { readonly gpu: G | null; make(): void; stop(): void };
+  /**
+   * What a backdrop holds on the GPU: built now and when a lost context comes back, freed at stop() (which also lets go of the canvas).
+   * shaders(), if given, lists the programs it needs ([fragment shader, vertex shader (QUAD_VS when left out)] each) and build is given them made:
+   * side by side where the context can (KHR_parallel_shader_compile), nothing asked of them till the driver is done (asked each animation frame),
+   * then build; `pending` meanwhile; ready() builds it now, waiting for the compiler. Without the extension they are made at once, one by one.
+   */
+  keep<G>(canvas: HTMLCanvasElement, hold: { gl: WebGLRenderingContext | null; restored(): void; release(): void }, what: string, build: (made?: Program[]) => G, free: (gpu: G) => void, built?: (gpu: G) => void, shaders?: () => [string, string?][]): { readonly gpu: G | null; readonly pending: boolean; make(): void; ready(): boolean; stop(): void };
+  /** Parts drawn in another's context into pictures of their own (carve's obsidian and ASCII backdrop): made with the option `[life.inside]: room`, their programs made, built, freed and rebuilt with the owner's (shaders(), build(made), free(), drop() on a lost context). The owner sets room.size() to give them { w, h, dpr, changed }. */
+  room(gl: WebGLRenderingContext | null): {
+    gl: WebGLRenderingContext | null;
+    size?: () => { w: number; h: number; dpr: number; changed: boolean };
+    adopt<G>(sources: readonly string[], build: (made: Program[]) => G, free: (gpu: G) => void, built?: (gpu: G) => void): { readonly gpu: G | null; readonly pending: boolean; make(): void; ready(): boolean; stop(): void };
+    shaders(): [string][];
+    build(made: Program[]): void;
+    free(): void;
+    drop(): void;
+  };
+  /** The option key a part drawn inside another's context is given its room under. */
+  readonly inside: unique symbol;
 };
+type Program = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };

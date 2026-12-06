@@ -1,6 +1,7 @@
 // Carve: the field set in glyphs, made from the other two backdrops at once: obsidian gives the light, the ASCII one the
-// forms. Both draw on one clock, out of sight, and carve reads them each step. North Star's backdrop, and the way into it
-// from the home page's obsidian: a sweep from a point, the stone giving way to the glyphs cell by cell (or back).
+// forms. Both draw on one clock, in carve's own GPU context, into pictures carve reads each step. North Star's
+// backdrop, and the way into it from the home page's obsidian: a sweep from a point, the stone giving way to the glyphs
+// cell by cell (or back).
 //
 //   import { carve } from '@atem-lab/kit/carve.js';
 //   const c = carve(canvas);                         // the canvas is sized by CSS; it follows it
@@ -27,16 +28,17 @@
 // fades the same way, it never pops), then smoothed with its neighbours (a lone bright cell melts into the ones round
 // it); the glyph rises on a ramp that stops at #, as bright as it is heavy, in the field's colour.
 //
-// What it costs: three pictures a step (obsidian and the ASCII backdrop, out of sight, and the glyphs from them), 30
-// steps a second; in a sweep only the last of them is drawn again between steps (a 120 Hz screen draws the field 30
-// times a second still, and the wave 120). It holds up as the other backdrops do, built of the same parts (field.js's `life`): without WebGL the
+// What it costs: three pictures a step (obsidian and the ASCII backdrop, each into a picture of its own in carve's
+// context, and the glyphs from them), 30 steps a second; one GPU context, nothing copied between contexts; in a sweep
+// only the last of them is drawn again between steps (a 120 Hz screen draws the field 30 times a second still, and the
+// wave 120). It holds up as the other backdrops do, built of the same parts (field.js's `life`): without WebGL the
 // canvas shows the background; a lost GPU context is rebuilt when it comes back; a canvas stopped out of the page lets go
 // of its context, and any backdrop takes it back.
 import { obsidian } from './obsidian.js';
 import { backdrop } from './backdrop.js';
-import { PRINT_GLSL, RAMP, THEMES, life, programs, quad, target, texture } from './field.js';
+import { PRINT_GLSL, RAMP, THEMES, life, quad, target, texture } from './field.js';
 
-const { claim, ground, easing, sizeCanvas, box: cssBox, num, defaulted, loop, keep } = life;
+const { claim, ground, easing, sizeCanvas, box: cssBox, num, defaulted, loop, keep, room: shared, inside } = life;
 
 const DEFAULTS = { theme: 'dark', cell: 9, live: 1, face: 'glyphs', start: 40, dim: 1, paused: false };
 // The two ends of `live`: the home page's calm and North Star's own life. speed: the field's clock; density: the ASCII
@@ -160,31 +162,29 @@ export function carve(canvas, options = {}) {
   eased.dimAt(o.dim);
   let paper = paint(null, THEMES[o.theme]);
 
-  // Obsidian and the ASCII backdrop, drawn out of sight at the canvas's size (still in the page: a canvas out of it lets go
-  // of its GPU context), only once carve itself can draw. Paused, they draw only when carve asks (frame).
-  const box = document.createElement('div');
-  box.setAttribute('aria-hidden', 'true');
-  box.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;z-index:-1;overflow:hidden';
-  const stoneCanvas = document.createElement('canvas'), asciiCanvas = document.createElement('canvas');
-  for (const c of [stoneCanvas, asciiCanvas]) { c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; box.append(c); }
-  let stone = null, ascii = null, stopped = false;
-  const sources = () => {
-    if (stone || stopped) return;
-    document.body.append(box);
-    stone = obsidian(stoneCanvas, { theme: o.theme, paused: true, adapt: false });
-    ascii = backdrop(asciiCanvas, { theme: o.theme, paused: true, adapt: false });
-  };
+  // Obsidian and the ASCII backdrop, drawn in carve's context into pictures of their own (field.js's room), at the
+  // canvas's size, only when carve asks (frame). Their programs are made with carve's, and built, freed and rebuilt with
+  // what carve holds.
+  const room = shared(gl);
+  let size = { w: 1, h: 1, dpr: 1, changed: false }, stopped = false;
+  room.size = () => size;
+  const stone = obsidian(null, { theme: o.theme, paused: true, adapt: false, [inside]: room });
+  const ascii = backdrop(null, { theme: o.theme, paused: true, adapt: false, [inside]: room });
 
-  // Everything on the GPU, built at the start and again when a lost context comes back.
-  const held = keep(canvas, hold, 'carve', () => {
-    const [cells, show] = programs(gl, [CELL_FS, SHOW_FS], VS);
-    return { cells, show, buffer: quad(gl), obs: texture(gl), asc: texture(gl), glyphs: texture(gl), grid: [0, 1].map(() => ({ t: texture(gl, false), f: gl.createFramebuffer() })), gw: 0, gh: 0, cur: 0, fresh: true };
+  // Everything on the GPU, built at the start (once the programs are made, side by side where the context can) and
+  // again when a lost context comes back.
+  const held = keep(canvas, hold, 'carve', ([cells, show, ...theirs]) => {
+    const gpu = { cells, show, buffer: quad(gl), glyphs: texture(gl), grid: [0, 1].map(() => ({ t: texture(gl, false), f: gl.createFramebuffer() })), gw: 0, gh: 0, cur: 0, fresh: true };
+    room.build(theirs);
+    return gpu;
   }, (gpu) => {
     for (const p of [gpu.cells, gpu.show]) gl.deleteProgram(p.p);
     gl.deleteBuffer(gpu.buffer);
-    for (const t of [gpu.obs, gpu.asc, gpu.glyphs]) gl.deleteTexture(t);
+    gl.deleteTexture(gpu.glyphs);
     for (const g of gpu.grid) { gl.deleteTexture(g.t); gl.deleteFramebuffer(g.f); }
-  }, () => { glyphs(); sources(); dirty = whole = true; if (frames) frames.wake(); });
+    room.free();
+  }, () => { glyphs(); dirty = whole = true; if (frames) frames.wake(); }, () => [[CELL_FS, VS], [SHOW_FS, VS], ...room.shaders()]);
+  canvas.addEventListener('webglcontextlost', room.drop);
   // The glyphs, white on clear, one 64 px square each: JetBrains Mono at weight 600 (the light theme's own, bolder).
   function glyphs() {
     const gpu = held.gpu;
@@ -200,25 +200,24 @@ export function carve(canvas, options = {}) {
 
   // The sweep under way (its origin, 0..1 of the canvas with y up; where to; its edge and time; live from and to), and how
   // far it has gone (eased).
-  let sweep = null, progress = 0, shown = { w: -1, h: -1 };
+  let sweep = null, progress = 0;
   // render(t, whole): the field at t, all three pictures when it is a new moment (or whole, or the canvas changed size),
   // else only the glyphs again from the last (a sweep's wave between the field's steps).
   function render(t, whole) {
-    sizeCanvas(canvas, 1);
-    // The canvas's CSS box as measured on a resize, not read again each frame (which lays the page out).
-    const css = cssBox(canvas);
-    if (css.w !== shown.w || css.h !== shown.h) { shown = css; box.style.width = css.w + 'px'; box.style.height = css.h + 'px'; }
+    size = sizeCanvas(canvas, 1);
     const gpu = held.gpu;
-    if (!gpu || !stone) return;
-    const s = settings(o.live), w = canvas.width, h = canvas.height, dpr = w / Math.max(1, css.w), cpx = o.cell * dpr;
+    if (!gpu) return;
+    // (the canvas px per CSS px as the canvas's CSS box, measured on a resize, gives it)
+    const s = settings(o.live), w = canvas.width, h = canvas.height, dpr = w / Math.max(1, cssBox(canvas).w), cpx = o.cell * dpr;
     const gw = Math.ceil(w / cpx), gh = Math.ceil(h / cpx);
     const common = (u) => { gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uGrid, gw, gh); gl.uniform1f(u.uCell, cpx); gl.uniform1f(u.uLight, o.theme === 'light' ? 1 : 0); gl.uniform3fv(u.uPaper, paper); };
-    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     if (whole || t !== gpu.at || w !== gpu.w || h !== gpu.h || gw !== gpu.gw || gh !== gpu.gh) { gpu.at = t; gpu.w = w; gpu.h = h; field(gpu, t, s, gw, gh, common); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     show(gpu, s, w, h, common);
   }
-  // The field at t: obsidian and the ASCII backdrop drawn out of sight, and the cells from them, eased from the last step's
-  // (unless fresh: then they start from it).
+  // The field at t: obsidian and the ASCII backdrop drawn into their pictures, and the cells from them (read as they are:
+  // a picture drawn in this context is GL's way up, as the canvases were once flipped on their way here), eased from the
+  // last step's (unless fresh: then they start from it).
   function field(gpu, t, s, gw, gh, common) {
     ascii.set({ density: s.density });
     stone.frame(t); ascii.frame(t);
@@ -226,14 +225,11 @@ export function carve(canvas, options = {}) {
       gpu.gw = gw; gpu.gh = gh; gpu.fresh = true;
       for (const g of gpu.grid) target(gl, g.t, g.f, gw, gh);
     }
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.bindTexture(gl.TEXTURE_2D, gpu.obs); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stoneCanvas);
-    gl.bindTexture(gl.TEXTURE_2D, gpu.asc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, asciiCanvas);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const next = 1 - gpu.cur, c = gpu.cells, u = c.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.grid[next].f); gl.viewport(0, 0, gw, gh); gl.useProgram(c.p); common(u);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gpu.obs); gl.uniform1i(u.uObs, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gpu.asc); gl.uniform1i(u.uAsc, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, stone.picture); gl.uniform1i(u.uObs, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ascii.picture); gl.uniform1i(u.uAsc, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gpu.grid[gpu.cur].t); gl.uniform1i(u.uPrev, 2);
     gl.uniform1f(u.uKeep, gpu.fresh ? 0 : 0.8); gl.uniform1f(u.uBody, s.body); gl.uniform1f(u.uShine, s.shine); gl.uniform1f(u.uVivid, s.vivid);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -244,7 +240,7 @@ export function carve(canvas, options = {}) {
     const v = gpu.show, x = v.u, origin = sweep ? sweep.origin : [0.5, 0.5];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(v.p); common(x);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gpu.grid[gpu.cur].t); gl.uniform1i(x.uCells, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gpu.obs); gl.uniform1i(x.uObs, 1);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, stone.picture); gl.uniform1i(x.uObs, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gpu.glyphs); gl.uniform1i(x.uGlyphs, 2);
     gl.uniform1f(x.uMode, sweep ? 1 : o.face === 'stone' ? 2 : 0);
     gl.uniform1f(x.uProg, progress); gl.uniform1f(x.uInv, sweep && sweep.to === 'stone' ? 1 : 0);
@@ -261,7 +257,9 @@ export function carve(canvas, options = {}) {
     if (stopped) return false;
     const dt = Math.min(250, now - frameAt);
     frameAt = now;
-    if (sweep) {
+    // A sweep waits for what it draws with (its programs still being made); with nothing to draw with, it is there.
+    if (sweep && !held.gpu && !held.pending) end(true);
+    if (sweep && held.gpu) {
       // Its time goes on by the frame, a slow one counting no more than SWEEP_STEP (from its first frame, so the time
       // it took to start is not counted either).
       if (sweep.last !== null) sweep.gone += Math.min(SWEEP_STEP, now - sweep.last);
@@ -287,7 +285,7 @@ export function carve(canvas, options = {}) {
   const wake = () => { woke(); frames.wake(); };
   held.make();
   // The sweep under way ends (at its face; its step told it is all the way).
-  function end() { const s = sweep; if (!s) return; sweep = null; o.face = s.to; s.step(1); s.done(); }
+  function end(follow = false) { const s = sweep; if (!s) return; sweep = null; o.face = s.to; if (follow && s.follow) o.live = s.goal; s.step(1); s.done(); }
 
   const api = {
     /** Change any option; the rest keep theirs. fresh: true with start: the glyphs start from that moment's own, not
@@ -298,7 +296,7 @@ export function carve(canvas, options = {}) {
       apply(rest);
       if ('start' in rest) { flowed = stepped = num(o.start, 0, DEFAULTS.start); }
       if (fresh && held.gpu) held.gpu.fresh = true;
-      if (o.theme !== before) { paper = paint(null, THEMES[o.theme]); if (stone) { stone.set({ theme: o.theme }); ascii.set({ theme: o.theme }); } glyphs(); }
+      if (o.theme !== before) { paper = paint(null, THEMES[o.theme]); stone.set({ theme: o.theme }); ascii.set({ theme: o.theme }); glyphs(); }
       if ('dim' in rest) eased.dimAt(o.dim);
       dirty = whole = true;
       wake();
@@ -306,7 +304,7 @@ export function carve(canvas, options = {}) {
     /** How much shows, eased: 0 none, 1 all. */
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; wake(); },
     /** Draw the moment t (seconds) now. */
-    frame(t) { if (!Number.isFinite(t)) return; last = t; dirty = false; render(t, true); },
+    frame(t) { if (!Number.isFinite(t)) return; held.ready(); last = t; dirty = false; render(t, true); },
     /**
      * Sweep from a point (x, y: CSS px in the canvas) to the stone or the glyphs: a promise kept when it is there.
      * duration (s) and edge ('wave' | 'melt') as SWEEP; live follows the wave to 0 (stone) or 1 (glyphs)
@@ -321,7 +319,7 @@ export function carve(canvas, options = {}) {
       const W = Math.max(1, canvas.clientWidth), H = Math.max(1, canvas.clientHeight);
       const px = Number.isFinite(x) ? x : W / 2, py = Number.isFinite(y) ? y : H / 2;
       return new Promise((done) => {
-        if (!held.gpu) { o.face = to; if (follow) o.live = to === 'stone' ? 0 : 1; told(1); done(); return; }
+        if (!held.gpu && !held.pending) { o.face = to; if (follow) o.live = to === 'stone' ? 0 : 1; told(1); done(); return; }
         progress = 0;
         sweep = { origin: [px / W, 1 - py / H], to, edge: edge in EDGES ? edge : SWEEP.edge, duration: num(duration, 0.05, SWEEP.duration), gone: 0, last: null, follow, from: o.live, goal: to === 'stone' ? 0 : 1, step: told, done };
         dirty = true;
@@ -349,9 +347,9 @@ export function carve(canvas, options = {}) {
       stopped = true;
       frames.stop();
       end();
+      canvas.removeEventListener('webglcontextlost', room.drop);
       held.stop();
-      if (stone) { stone.stop(); ascii.stop(); }
-      box.remove();
+      stone.stop(); ascii.stop();
     },
   };
   return api;

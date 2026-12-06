@@ -46,6 +46,15 @@ const frames = async (n = 3) => {
   }
 };
 
+// The GPU's compiler works in real time, which a page on virtual time doesn't wait for: here a backdrop's programs are
+// made one by one, as on a context without KHR_parallel_shader_compile (CI's SwiftShader has none), except where a check
+// gives a context the extension itself (`parallel`: what getExtension gives, or null).
+let parallel = null;
+{
+  const P = WebGLRenderingContext.prototype, get = P.getExtension;
+  P.getExtension = function (name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? parallel(this, get.call(this, name)) : null) : get.call(this, name); };
+}
+
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
@@ -1244,14 +1253,14 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     c.stop(); cv.remove();
     return r >= Math.hypot(W - 5, H - 5) && r0 < r / 10 ? true : `radius ${r0} → ${r} for a corner ${Math.hypot(W - 5, H - 5)} away`;
   });
-  await check('carve: its clock starts where it is told, and stop() takes its canvases out of the page', async () => {
+  await check('carve: its clock starts where it is told, and it puts no canvas of its own in the page', async () => {
     const before = document.querySelectorAll('canvas').length;
     const cv = fresh(), c = carve(cv, { start: 500 });
     await frames(3);
     const t = c.time, inside = document.querySelectorAll('canvas').length;
     c.stop(); cv.remove();
     const after = document.querySelectorAll('canvas').length;
-    return t >= 500 && t < 501 && inside === before + 3 && after === before ? true : `time ${t}; canvases ${before} → ${inside} → ${after}`;
+    return t >= 500 && t < 501 && inside === before + 1 && after === before ? true : `time ${t}; canvases ${before} → ${inside} → ${after}`;
   });
   await check('carve: a canvas goes on after it, and it after obsidian', async () => {
     const cv = fresh();
@@ -1280,14 +1289,48 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
   await check('carve: between the field\'s steps a sweep draws only the glyphs again', async () => {
     const cv = fresh(), c = carve(cv, { face: 'stone', paused: true });
     await frames(3);
-    let uploads = 0;
+    let draws = 0;
+    const P = WebGLRenderingContext.prototype, was = P.drawArrays;
+    P.drawArrays = function (...a) { draws++; return was.apply(this, a); };
+    let drawn = 0;
+    try { c.sweep({ x: 10, y: 10, duration: 0.5, step: () => drawn++ }); await frames(6); } finally { P.drawArrays = was; }
+    const told = drawn; // (stop() ends the sweep: told 1 then, with nothing drawn)
+    c.stop(); cv.remove();
+    drawn = told;
+    return drawn >= 4 && draws === drawn ? true : `${drawn} frames of the sweep drew ${draws} times (one each: the glyphs)`;
+  });
+  // Obsidian and the ASCII backdrop draw in carve's own context, into pictures carve reads as they are: one WebGL
+  // context, not three, and nothing copied from a canvas to the GPU at a step (it was 37 MB a step at 2880 × 1626).
+  await check('carve: one WebGL context; a step copies no canvas to the GPU', async () => {
+    const C = HTMLCanvasElement.prototype, get = C.getContext, contexts = new Set();
+    C.getContext = function (kind, ...a) { if (/webgl/.test(kind)) contexts.add(this); return get.call(this, kind, ...a); };
     const protos = [WebGLRenderingContext.prototype, window.WebGL2RenderingContext && WebGL2RenderingContext.prototype].filter(Boolean);
     const was = protos.map((p) => p.texImage2D);
+    let uploads = 0, cv, c, share = 0;
     protos.forEach((p, i) => { p.texImage2D = function (...a) { if (a.at(-1) instanceof HTMLCanvasElement) uploads++; return was[i].apply(this, a); }; });
-    let drawn = 0;
-    try { c.sweep({ x: 10, y: 10, duration: 0.5, step: () => drawn++ }); await frames(6); } finally { protos.forEach((p, i) => { p.texImage2D = was[i]; }); }
+    try {
+      cv = fresh(); c = carve(cv, { start: 64 });
+      for (let k = 0; k < 20 && share <= MIN; k++) { await frames(1); share = away(read(cv).data, [0, 0, 0]); }
+      uploads = 0; // the glyphs' own picture (a 2D canvas) is uploaded once, at the start
+      await frames(10);
+    } finally { C.getContext = get; protos.forEach((p, i) => { p.texImage2D = was[i]; }); }
+    const n = contexts.size; c.stop(); cv.remove();
+    return n === 1 && uploads === 0 && share > MIN ? true : `${n} WebGL contexts; ${uploads} canvases copied to the GPU in 10 frames; glyphs on ${(share * 100).toFixed(2)}%`;
+  });
+  // A lost context takes what all three held; when it comes back, carve and the two it is drawn from are built again.
+  await check('carve: a lost GPU context comes back, the two it is drawn from with it', async () => {
+    const cv = fresh(), c = carve(cv, { paused: true });
+    c.frame(64);
+    const before = read(cv).data;
+    const ext = cv.getContext('webgl').getExtension('WEBGL_lose_context');
+    if (!ext) { c.stop(); cv.remove(); return 'no WEBGL_lose_context to test with'; }
+    ext.loseContext(); await frames(2);
+    const gone = c.webgl;
+    ext.restoreContext(); await sleep(50); await frames(3);
+    const back = c.webgl;
+    c.frame(64); const after = read(cv).data;
     c.stop(); cv.remove();
-    return drawn >= 4 && uploads === 0 ? true : `${drawn} frames of the sweep uploaded the field ${uploads} times`;
+    return !gone && back && away(after, [0, 0, 0]) > MIN && same(before, after) ? true : `lost: webgl ${gone}; back: webgl ${back}, the same picture ${same(before, after)}, glyphs on ${away(after, [0, 0, 0])}`;
   });
   // The site makes carve paused on hover and starts it on a click: held paused it asks for no frames (nor do the two it
   // is drawn from), it is built by then (starting compiles nothing), and started fresh at a moment it shows that
@@ -1322,6 +1365,93 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     if (away(y, [0, 0, 0]) <= MIN) out.push('nothing drawn');
     return out.length ? out.join('; ') : true;
   });
+  // Programs made side by side (KHR_parallel_shader_compile, given here as a driver that is done when `done` says):
+  // making a backdrop asks nothing of them till the driver says they are done (asking waits for the compiler, which
+  // blocked the page 20–60 ms); till then the canvas shows its background, then the first frame is drawn. `early`: what
+  // was asked of a program or shader before that.
+  const sideBySide = async (run) => {
+    const P = WebGLRenderingContext.prototype, real = { sp: P.getShaderParameter, pp: P.getProgramParameter, au: P.getActiveUniform }, DONE = 0x91B1;
+    const s = { done: false, polled: 0, early: [] };
+    parallel = () => ({ COMPLETION_STATUS_KHR: DONE });
+    P.getProgramParameter = function (p, what) { if (what === DONE) { s.polled++; return s.done; } if (!s.done) s.early.push(`program ${what}`); return real.pp.call(this, p, what); };
+    P.getShaderParameter = function (sh, what) { if (!s.done) s.early.push(`shader ${what}`); return real.sp.call(this, sh, what); };
+    P.getActiveUniform = function (...a) { if (!s.done) s.early.push('uniform'); return real.au.apply(this, a); };
+    try { return await run(s); } finally { parallel = null; Object.assign(P, { getShaderParameter: real.sp, getProgramParameter: real.pp, getActiveUniform: real.au }); }
+  };
+  for (const [name, make, t] of [['obsidian', obsidian, 64], ['backdrop', backdrop, 31]]) {
+    await check(`${name}: its programs made side by side, nothing is asked of them till they are done; then it draws`, () => sideBySide(async (s) => {
+      const cv = fresh(), out = [];
+      let shown = -1;
+      const b = make(cv, { clock: () => t, onDrawn: () => { shown = away(read(cv).data, [0, 0, 0]); } });
+      if (s.early.length) out.push(`making it asked ${[...new Set(s.early)].join(', ')}`);
+      await frames(3);
+      if (b.webgl || shown >= 0) out.push('it drew before its programs were done');
+      if (!s.polled) out.push('the driver was never asked whether they are done');
+      s.done = true;
+      for (let k = 0; k < 5 && shown < 0; k++) await frames(1);
+      if (!b.webgl || !(shown > MIN)) out.push(`once done: webgl ${b.webgl}, drawn on ${shown}`);
+      b.stop(); cv.remove();
+      return out.length ? out.join('; ') : true;
+    }));
+  }
+  await check('carve: its programs made side by side, nothing is asked of them till they are done; held paused it is ready by its start, a sweep waits for them, frame(t) draws at once', () => sideBySide(async (s) => {
+    const out = [], before = queue.size;
+    const P = WebGLRenderingContext.prototype, compile = P.compileShader;
+    // Held paused (the site makes it so on hover): ready once they are done, and it rests; started, it compiles nothing.
+    const a = fresh(), one = carve(a, { paused: true, start: 40 });
+    if (s.early.length) out.push(`making it asked ${[...new Set(s.early)].join(', ')}`);
+    await frames(3);
+    if (one.webgl) out.push('it was built before its programs were done');
+    s.done = true;
+    await frames(4);
+    if (!one.webgl || queue.size !== before) out.push(`held paused, once done: webgl ${one.webgl}, ${queue.size - before} frames asked`);
+    let compiled = 0;
+    P.compileShader = function (...x) { compiled++; return compile.apply(this, x); };
+    try { one.set({ paused: false, start: 100, fresh: true }); await frames(1); } finally { P.compileShader = compile; }
+    const started = away(read(a).data, [0, 0, 0]);
+    one.stop(); a.remove();
+    if (compiled || !(started > MIN)) out.push(`started: ${compiled} shaders compiled, glyphs on ${started}`);
+    // A sweep asked for at once waits for them: its time starts when it can be drawn, and it ends at its face.
+    s.done = false;
+    const b = fresh(), two = carve(b, { face: 'stone', live: 0 }), told = [];
+    let kept = false;
+    two.sweep({ x: 10, y: 10, to: 'glyphs', duration: 0.1, step: (k) => told.push(k) }).then(() => (kept = true));
+    await frames(5);
+    if (told.length || kept) out.push(`the sweep went on before it could be drawn: told ${told.join(' ')}`);
+    s.done = true;
+    for (let k = 0; k < 60 && !kept; k++) await frames(1);
+    const o2 = two.options; two.stop(); b.remove();
+    if (!kept || !(told[0] < 0.5) || told.at(-1) !== 1 || o2.face !== 'glyphs' || o2.live !== 1) out.push(`the sweep: kept ${kept}, told ${told.map((k) => k.toFixed(2)).join(' ')}, face ${o2.face}, live ${o2.live}`);
+    // frame(t) draws now: it waits for the compiler.
+    s.done = false;
+    const c = fresh(), three = carve(c, { paused: true });
+    three.frame(64);
+    const now = away(read(c).data, [0, 0, 0]);
+    three.stop(); c.remove();
+    if (!(now > MIN)) out.push(`frame(64) at once drew glyphs on ${now}`);
+    return out.length ? out.join('; ') : true;
+  }));
+  await check('backdrops: a shader that fails, made side by side, frees what was made', () => sideBySide(async (s) => {
+    const P = WebGLRenderingContext.prototype, real = { get: P.getShaderParameter, cp: P.createProgram, dp: P.deleteProgram, cs: P.createShader, ds: P.deleteShader };
+    let fragments = 0, programs = 0, shaders = 0;
+    P.getShaderParameter = function (sh, what) { if (what === this.COMPILE_STATUS && this.getShaderSource(sh).includes('gl_FragColor') && ++fragments === 2) return false; return real.get.call(this, sh, what); };
+    P.createProgram = function () { programs++; return real.cp.call(this); };
+    P.deleteProgram = function (p) { if (p) programs--; return real.dp.call(this, p); };
+    P.createShader = function (t) { shaders++; return real.cs.call(this, t); };
+    P.deleteShader = function (sh) { if (sh) shaders--; return real.ds.call(this, sh); };
+    const warn = console.warn; console.warn = () => {};
+    const out = [];
+    try {
+      for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop], ['carve', carve]]) {
+        fragments = programs = shaders = 0; s.done = false;
+        const cv = fresh(), b = make(cv, { paused: true });
+        s.done = true; await frames(3);
+        if (b.webgl || programs || shaders) out.push(`${name}: webgl ${b.webgl}; left on the GPU: ${programs} programs, ${shaders} shaders`);
+        b.stop(); cv.remove();
+      }
+    } finally { Object.assign(P, { getShaderParameter: real.get, createProgram: real.cp, deleteProgram: real.dp, createShader: real.cs, deleteShader: real.ds }); console.warn = warn; }
+    return out.length ? out.join('; ') : true;
+  }));
   await check('carve: paused, a set, a dim or a sweep wakes it, and it rests again', async () => {
     const before = queue.size, out = [];
     const cv = fresh(), c = carve(cv, { paused: true, face: 'stone' });

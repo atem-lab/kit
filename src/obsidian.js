@@ -39,9 +39,9 @@
 // takes a new one after stop(), even after an ASCII backdrop; on a machine that can't keep up it draws at half the canvas
 // px, then at most 12 times a second (`quality`); and a canvas stopped out of the page lets go of its context. All of
 // that is field.js's `life`, which every backdrop is built of.
-import { FIELD_HEAD, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, programs, quad, stopsFrom, target, texture, toSrgb } from './field.js';
+import { FIELD_HEAD, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, quad, stopsFrom, target, texture, toSrgb } from './field.js';
 
-const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep } = life;
+const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep, inside: INSIDE } = life;
 
 /** Obsidian's own defaults; an option left out, or undefined, takes them. */
 export const OBSIDIAN = { density: 0.39, speed: 0.57, brightness: 0.88, relief: 0.8, polish: 11, spread: 0.5, detail: 0.5, fps: 30 };
@@ -156,25 +156,33 @@ const GAIN = 1.4;
 // Its own clock starts here, in seconds: the field's first moments are nearly empty, and a slow flow would stay so long.
 const START = 40;
 
+const SHADERS = [FIELD_FS.a, FIELD_FS.b, LOOK_FS, SHOW_FS];
+
 export function obsidian(canvas, options = {}) {
   options = options || {};
+  // Inside carve (options[life.inside]: its room, field.js): drawn into a picture of its own (`picture`) in carve's
+  // context, at the size carve gives (room.size()), only when carve asks (frame); built, freed and rebuilt with carve.
+  const room = options[INSIDE] || null;
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background);
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
-  const hold = claim(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = hold.gl;
-  const paint = ground(canvas), eased = easing(), { tint, dim } = eased, pace = pacer();
+  const hold = room ? null : claim(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = room ? room.gl : hold.gl;
+  const paint = room ? (_, th) => hexLin(th.background) : ground(canvas), eased = easing(), { tint, dim } = eased, pace = pacer();
 
-  // Everything on the GPU, built at the start and again when a lost context comes back: a program for each step, and
-  // a picture for each step but the last.
-  const held = keep(canvas, hold, 'obsidian', () => {
-    const [a, b, look, show] = programs(gl, [FIELD_FS.a, FIELD_FS.b, LOOK_FS, SHOW_FS]);
+  // Everything on the GPU, built at the start (once its programs are made) and again when a lost context comes back: a
+  // program for each step, and a picture for each step but the last (inside carve, the last too).
+  const build = ([a, b, look, show]) => {
     const gpu = { a, b, look, show, buffer: quad(gl), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), grow: 1.02 };
     for (const k of PICTURES) Object.assign(gpu[k], { texture: texture(gl, k !== 'a'), fbo: gl.createFramebuffer(), w: 0, h: 0, drawn: null, n: 0 });
+    if (room) gpu.out = { texture: texture(gl), fbo: gl.createFramebuffer(), w: 0, h: 0 };
     return gpu;
-  }, (gpu) => {
+  };
+  const free = (gpu) => {
     for (const k of ['a', 'b', 'look', 'show']) gl.deleteProgram(gpu[k].p);
     for (const k of PICTURES) { gl.deleteTexture(gpu[k].texture); gl.deleteFramebuffer(gpu[k].fbo); }
+    if (gpu.out) { gl.deleteTexture(gpu.out.texture); gl.deleteFramebuffer(gpu.out.fbo); }
     gl.deleteBuffer(gpu.buffer);
-  }, () => touch());
+  };
+  const held = room ? room.adopt(SHADERS, build, free, () => touch()) : keep(canvas, hold, 'obsidian', build, free, () => touch(), () => SHADERS.map((fs) => [fs]));
 
   // An option of obsidian's own: the one given, or its default.
   const own = (k) => num(o[k], 0, OBSIDIAN[k]);
@@ -196,11 +204,14 @@ export function obsidian(canvas, options = {}) {
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px (half of that on a machine that can't keep up); the
   // stone is `detail` of it.
+  let size = { w: 1, h: 1 };
   function resize() {
-    const { dpr, w, h, changed } = sizeCanvas(canvas, pace.fine);
+    const { dpr, w, h, changed } = room ? room.size() : sizeCanvas(canvas, pace.fine);
+    size = { w, h };
     if (changed) touch();
     const gpu = held.gpu;
     if (!gpu) return;
+    if (gpu.out && (gpu.out.w !== w || gpu.out.h !== h)) { gpu.out.w = w; gpu.out.h = h; target(gl, gpu.out.texture, gpu.out.fbo, w, h); }
     // The detail is said for a screen of 2 canvas px per CSS px: one with fewer draws as many CSS px' worth.
     const detail = Math.min(1, Math.max(0.05, Number.isFinite(o.detail) ? o.detail : (OBSIDIAN.detail * 2 * pace.fine) / dpr));
     const c = Math.max(2, Math.ceil(w * detail)), r = Math.max(2, Math.ceil(h * detail));
@@ -224,7 +235,7 @@ export function obsidian(canvas, options = {}) {
   function render(t) {
     const gpu = held.gpu;
     if (!gpu) return;
-    const w = canvas.width, h = canvas.height;
+    const { w, h } = size;
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -273,7 +284,7 @@ export function obsidian(canvas, options = {}) {
       }
     }
     const show = gpu.show, u = show.u;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.out ? gpu.out.fbo : null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(show.p);
     gl.activeTexture(gl.TEXTURE0);
@@ -311,7 +322,9 @@ export function obsidian(canvas, options = {}) {
     still: () => blank && dim.value === 0,
     onGpu: () => !!held.gpu,
   };
-  frames = ticker(canvas, spec);
+  // Inside carve it has no frames of its own: it draws when carve asks.
+  let drawn = 0;
+  frames = room ? { touch() {}, wake() {}, draw(t) { resize(); drawn = t; render(t); }, get last() { return drawn; }, flowed: START, stop() {} } : ticker(canvas, spec);
 
   const api = {
     /** Change any option; the rest keep theirs. */
@@ -321,7 +334,7 @@ export function obsidian(canvas, options = {}) {
     /** How much shows, eased: 0 none, 1 all. */
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; frames.wake(); },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
-    frame(t) { if (Number.isFinite(t)) frames.draw(t); },
+    frame(t) { if (!Number.isFinite(t)) return; held.ready(); frames.draw(t); },
     /** The field's time now, in seconds (to hand to another page or backdrop). */
     get time() { return frames.last || stepped; },
     /** Its own clock goes on from t seconds (as another page or backdrop left the field). */
@@ -335,5 +348,7 @@ export function obsidian(canvas, options = {}) {
     stop() { frames.stop(); held.stop(); },
   };
   spec.api = api;
+  // Inside carve: the picture it drew into (GL's way up: its first row is the bottom), or null before it is built.
+  if (room) Object.defineProperty(api, 'picture', { get: () => (held.gpu ? held.gpu.out.texture : null) });
   return api;
 }

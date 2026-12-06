@@ -74,6 +74,11 @@ nothing easing and no `onFrame`, it asks for none until `set()`, `setTint()`, `s
 size of its canvas (a ResizeObserver; the size is measured then, never read each frame, which would lay the page out
 each frame). The time it spends at dim 0 still flows.
 
+Its shaders don't hold the page up: where the browser can (`KHR_parallel_shader_compile`, most GPUs) they are compiled
+side by side, out of the page's way, and asked each animation frame whether they are done; the first frame is drawn
+then (the canvas shows its background till then, as before any first frame; `webgl` is false meanwhile). `frame(t)`
+draws at once, waiting for them. Without it they are compiled as they always were, one by one.
+
 It holds up when WebGL doesn't: without WebGL, or when its shaders can't compile, the canvas shows the background,
 `onFrame` still runs and `b.webgl` is false; a GPU context the browser takes away is rebuilt when it comes back; and
 after `stop()` the same canvas can take a new backdrop (React mounts twice in development). A stopped canvas lets go of
@@ -135,8 +140,9 @@ machine that can't keep up gets half the canvas px, then fewer draws (`quality`)
 ## Carve
 
 The field set in glyphs, made from the other two backdrops at once: obsidian gives the light, the ASCII one the forms.
-Both draw on one clock out of sight (two canvases it puts in the page, hidden, and takes out at `stop()`), and carve reads
-them each step: a cell's value is the whole cell's light, eased over time (a glyph grows `. : - =` and fades the same
+Both draw on one clock in carve's own GPU context, each into a picture of its own, and carve reads those pictures each
+step as they are (one context, not three, and nothing copied from a canvas to the GPU: it was 37 MB a step on a
+2880 × 1626 canvas, 1.1 GB a second): a cell's value is the whole cell's light, eased over time (a glyph grows `. : - =` and fades the same
 way, it never pops) and smoothed with its neighbours (a lone bright cell melts into the ones round it); the glyph rises
 on a ramp that stops at `#`, as bright as it is heavy, in the field's colour.
 
@@ -161,7 +167,10 @@ in glyphs first (`'melt'`). A sweep moves by the frames it draws, at most 50 ms 
 it; between the field's steps only the glyphs are drawn again. `step(k)` is told each frame where it is, and 1 at its
 end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and the new page opens with the wave. Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
 take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs), 30 steps a second.
-It holds up as the others do, built of the same `life`: no WebGL, a lost context, a canvas out of the page.
+It holds up as the others do, built of the same `life`: no WebGL, a lost context (the two it is drawn from are built
+again with it), a canvas out of the page. Its programs (its own and the two backdrops', eight) are compiled side by
+side as theirs are; a sweep asked for before they are done waits for them (its time starts with its first frame), and
+a carve made paused on a hover is built and has drawn its first frame by the time it is started.
 
 ## The pass
 
@@ -340,7 +349,12 @@ meet another version's.
   context the browser took and gave back to a canvas out of the page is let go; twenty canvases come and go and the
   first still draws. Obsidian lets go and takes back the same way, and either backdrop draws on a canvas whose other
   kind let go of its context, its background following the theme. A shader that doesn't compile leaves nothing on the
-  GPU.
+  GPU. Programs compiled side by side (the extension given by the check, as a driver done when it says): making
+  obsidian, the ASCII backdrop or carve asks nothing of them (no compile or link status, no uniforms) till the driver
+  is done, nothing is drawn till then, and the first frame is drawn after; a carve held paused is ready by its start
+  and starting it compiles nothing; a sweep asked for at once waits for them; `frame(t)` draws at once; a shader that
+  fails still leaves nothing on the GPU. (Elsewhere in the checks, on virtual time, programs are compiled one by one,
+  as without the extension.)
 - **Colours**: each one given is a stop, the default ribbon given as colours is the default, any CSS colour reads
   right (named, `rgb()`, `hsl()`, `oklch`, `lab`, `color()`), and what isn't a colour is passed over.
 - **Obsidian**: it draws in both themes and moves; its module needs `field.js` and nothing else; tinted, its highlights
@@ -352,8 +366,9 @@ meet another version's.
   depth buffer. At rest it draws fps × its four passes a second, and a tint easing draws its height no more often; a
   dim easing draws only the last step; paused and settled, or at dim 0, it asks for no frames, and a change wakes it.
 - **Carve**: it draws glyphs in both themes; its stone is obsidian's to the pixel; a sweep ends at its face, `live`
-  following; the front reaches the farthest corner by the end; its clock starts at `start`, and `stop()` takes its
-  hidden canvases out of the page; a canvas takes it after obsidian, and obsidian after it. Held paused it asks for no frames (nor do the two it is drawn
+  following; the front reaches the farthest corner by the end; its clock starts at `start`, and it puts no canvas of
+  its own in the page; it has one WebGL context, and a step copies no canvas to the GPU; a lost context comes back
+  with the two it is drawn from, the same picture; a canvas takes it after obsidian, and obsidian after it. Held paused it asks for no frames (nor do the two it is drawn
   from) and starting it compiles nothing; `set({ start, fresh: true })` shows that moment's glyphs, and without `fresh`
   they ease on; a set, a dim or a sweep wakes it, and it rests again; at the stone's face it doesn't work out the
   glyphs. Obsidian's `time` says its clock and `at(t)` goes on from t.
