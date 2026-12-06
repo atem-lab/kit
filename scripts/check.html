@@ -10,11 +10,39 @@ const results = {}, shots = {}, exports = {};
 const queue = new Map(); let ids = 0;
 window.requestAnimationFrame = (cb) => { queue.set(++ids, cb); return ids; };
 window.cancelAnimationFrame = (id) => queue.delete(id);
+// Nor does it lay the page out between frames, so ResizeObserver is driven by `frames` too: after a frame's callbacks,
+// each observer is told of the boxes whose size is new since it was last told (the first time, all), as a browser does.
+const observers = new Set();
+// (the browser's own measuring isn't a page's layout read: `layoutReads` doesn't count it)
+let browser = false;
+const measuring = (f) => { browser = true; try { return f(); } finally { browser = false; } };
+// Counts the reads of a canvas's CSS box (each lays the page out if it changed) while `run` runs.
+const layoutReads = async (run) => {
+  const E = Element.prototype, real = {};
+  let n = 0;
+  for (const k of ['clientWidth', 'clientHeight']) {
+    real[k] = Object.getOwnPropertyDescriptor(E, k);
+    Object.defineProperty(E, k, { configurable: true, get() { if (!browser && this instanceof HTMLCanvasElement) n++; return real[k].get.call(this); } });
+  }
+  try { await run(); } finally { for (const k in real) Object.defineProperty(E, k, real[k]); }
+  return n;
+};
+window.ResizeObserver = class {
+  constructor(cb) { this.cb = cb; this.boxes = new Map(); }
+  observe(el) { this.boxes.set(el, null); observers.add(this); }
+  unobserve(el) { this.boxes.delete(el); }
+  disconnect() { this.boxes.clear(); observers.delete(this); }
+};
 const frames = async (n = 3) => {
   for (let k = 0; k < n; k++) {
     await new Promise((r) => setTimeout(r, 17));
     const due = [...queue.values()]; queue.clear();
     for (const cb of due) cb(performance.now());
+    for (const ob of [...observers]) {
+      const told = [];
+      for (const [el, was] of ob.boxes) { const size = measuring(() => `${el.clientWidth}x${el.clientHeight}`); if (size !== was) { ob.boxes.set(el, size); told.push({ target: el }); } }
+      if (told.length) ob.cb(told, ob);
+    }
   }
 };
 
@@ -283,6 +311,21 @@ await check('molten: mirror() copies a backdrop as it draws', async () => {
   const d = w.canvas.getContext('2d').getImageData(0, 0, 64, 40).data;
   let lit = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
   return w.stamp >= 1 && (lit > 0 || !o.webgl) ? true : `stamp ${w.stamp}, lit ${lit} of ${64 * 40}`;
+});
+// From onDrawn (just after the backdrop drew) the mirror copies on the GPU: nothing is read back to the processor.
+await check('molten: mirror().copy() from onDrawn copies a backdrop, reading nothing back', async () => {
+  const { mirror } = await import('../src/molten.js'), { obsidian } = await import('../src/obsidian.js');
+  const P = CanvasRenderingContext2D.prototype, get = P.getImageData;
+  let reads = 0, w, o, cv;
+  P.getImageData = function (...a) { reads++; return get.apply(this, a); };
+  try {
+    w = mirror(64, 40); cv = fresh(); o = obsidian(cv, { onDrawn: () => w.copy(cv) });
+    await frames(4);
+  } finally { P.getImageData = get; }
+  o.stop(); cv.remove();
+  const d = w.canvas.getContext('2d').getImageData(0, 0, 64, 40).data;
+  let lit = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
+  return w.stamp >= 1 && reads === 0 && (lit > 0 || !o.webgl) ? true : `stamp ${w.stamp}, ${reads} reads back, lit ${lit} of ${64 * 40}`;
 });
 // A living one in a box that isn't square sits in its middle, round, and takes a mood.
 await check('molten: in a box that is not square', async () => {
@@ -922,6 +965,88 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     o.stop(); cv.remove();
     return n === 0 ? true : `${n} draws in 6 frames`;
   });
+  // Which pass a draw is: the programs' fragment shaders, as they are given (the field's height is the one that reads
+  // only the ink, FIELD_INK_ONLY), and whether it draws into a picture of its own or onto the canvas.
+  const passes = async (cv, run) => {
+    const P = WebGLRenderingContext.prototype, real = { src: P.shaderSource, att: P.attachShader, draw: P.drawArrays };
+    const sources = new WeakMap(), programs = new WeakMap();
+    P.shaderSource = function (sh, src) { sources.set(sh, src); return real.src.call(this, sh, src); };
+    P.attachShader = function (p, sh) { if (/gl_FragColor/.test(sources.get(sh) || '')) programs.set(p, sources.get(sh)); return real.att.call(this, p, sh); };
+    const n = { all: 0, height: 0, offscreen: 0 };
+    P.drawArrays = function (...a) {
+      if (this.canvas === cv) {
+        n.all++;
+        if ((programs.get(this.getParameter(this.CURRENT_PROGRAM)) || '').includes('#define FIELD_INK_ONLY')) n.height++;
+        if (this.getParameter(this.FRAMEBUFFER_BINDING)) n.offscreen++;
+      }
+      return real.draw.apply(this, a);
+    };
+    try { await run(n); } finally { Object.assign(P, { shaderSource: real.src, attachShader: real.att, drawArrays: real.draw }); }
+    return n;
+  };
+  // A second of a 120 Hz screen, frame by frame.
+  // (on a clock of its own: performance.now() stands still between frames, where `run` is.)
+  const second = async () => { for (let k = 0; k < 120; k++) { fake.at += 1000 / 120; await frames(1); } };
+  const fake = { at: 0 };
+  const faked = async (run) => {
+    const real = performance.now;
+    fake.at = real.call(performance);
+    performance.now = () => fake.at;
+    try { return await run(); } finally { performance.now = real; }
+  };
+  await check('obsidian: at rest it draws fps × its four passes a second; a tint easing draws the height no more often', async () => {
+    const cv = fresh();
+    let p, rest, easing;
+    await faked(() => passes(cv, async (n) => {
+      p = obsidian(cv, { fps: 30, adapt: false }); await frames(3);
+      const at = { ...n }; await second(); rest = { all: n.all - at.all, height: n.height - at.height };
+      const then = { ...n }; p.setTint('#ff0000', 0.82); await second(); easing = { all: n.all - then.all, height: n.height - then.height };
+    }));
+    p.stop(); cv.remove();
+    // At rest, 30 moments of 4 draws (and the first frames'); easing, the colour, the stone and the screen every frame,
+    // the height only at a new moment.
+    if (Math.abs(rest.height - 30) > 4 || Math.abs(rest.all - 4 * rest.height) > 2) return `at rest: ${rest.all} draws, ${rest.height} of the height`;
+    return easing.height <= 31 && easing.all > rest.all ? true : `a tint easing: ${easing.all} draws, ${easing.height} of the height (at rest ${rest.height})`;
+  });
+  await check('obsidian: a dim easing draws only the last step', async () => {
+    const cv = fresh();
+    const p = obsidian(cv, { paused: true });
+    p.frame(64); await frames(3);
+    const n = await passes(cv, async () => { p.setDim(0.5); await frames(10); });
+    p.stop(); cv.remove();
+    return n.all >= 5 && n.offscreen === 0 ? true : `${n.all} draws in 10 frames of a dim easing, ${n.offscreen} of them the field or the stone`;
+  });
+  await check('backdrop: at rest it draws fps × its two passes a second', async () => {
+    const cv = fresh();
+    let b, n0;
+    await faked(async () => { b = backdrop(cv, { fps: 30, adapt: false }); await frames(3); n0 = await passes(cv, second); });
+    b.stop(); cv.remove();
+    return Math.abs(n0.all - 60) <= 4 && n0.offscreen * 2 === n0.all ? true : `${n0.all} draws a second, ${n0.offscreen} of the field`;
+  });
+  // Paused, or at dim 0, with nothing changing: no frame is asked for at all; a change, a dim, a tint or a new size
+  // asks again, and draws.
+  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+    await check(`${name}: paused and settled, or at dim 0, it asks for no frames; a change wakes it`, async () => {
+      const before = queue.size, out = [];
+      const cv = fresh(), b = make(cv, { paused: true });
+      await frames(3);
+      if (queue.size !== before) out.push(`paused: ${queue.size - before} frames asked for`);
+      const woke = async (what, f) => { f(); const asked = queue.size - before; const n = await counting(cv, () => frames(1)); if (asked !== 1 || !n) out.push(`${what}: asked ${asked}, ${n} draws`); await sleep(1500); await frames(3); if (queue.size !== before) out.push(`after ${what}: still asking`); };
+      await woke('set()', () => b.set({ calm: 0.2 }));
+      await woke('setTint()', () => b.setTint('#ff0000', 0.5));
+      await woke('setDim()', () => b.setDim(0.5));
+      if (b.setMask) await woke('setMask()', () => b.setMask('covering', 0.5));
+      if (b.at) await woke('at()', () => b.at(90));
+      cv.style.width = '330px'; const n = await counting(cv, () => frames(1));
+      if (!n || queue.size !== before) out.push(`a resize: ${n} draws, ${queue.size - before} frames asked`);
+      b.set({ paused: false }); b.setDim(0); await frames(60);
+      if (queue.size !== before) out.push(`at dim 0: ${queue.size - before} frames asked for`);
+      b.set({ onFrame: () => {} }); await frames(2);
+      if (queue.size !== before + 1) out.push(`with onFrame: ${queue.size - before} frames asked for, not 1`);
+      b.stop(); cv.remove();
+      return out.length ? out.join('; ') : true;
+    });
+  }
   await check('obsidian: gives way when its frames come slow, and not when told not to', async () => {
     const cv = fresh();
     const p = obsidian(cv, { fps: 1000 });
@@ -1104,6 +1229,15 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const own = ['#2de2e6', '#0095ad', 'uEdge;', 'ring ='].filter((x) => src.includes(x));
     return own.length ? `carve.js still has ${own.join(', ')}` : true;
   });
+  // Per px work that is the same for every px: at the stone's face carve doesn't work out the glyphs, and obsidian's
+  // background is in sRGB once a frame, not once a px.
+  await check('carve and obsidian: no per-px work that is the same for every px', async () => {
+    const c = await (await fetch('../src/carve.js')).text(), o = await (await fetch('../src/obsidian.js')).text();
+    const out = [];
+    if (!/if \(uMode > 1\.5\) \{ gl_FragColor = [^}]*return; \}/.test(c)) out.push('carve works out the glyphs at the stone\'s face');
+    if (o.includes('toSrgb(min(uPaper')) out.push('obsidian works out its background in sRGB once a px');
+    return out.length ? out.join('; ') : true;
+  });
   await check('carve: the front reaches the farthest corner by the end', async () => {
     const cv = fresh(), c = carve(cv);
     const W = cv.clientWidth, H = cv.clientHeight, r = c.front(5, 5, 1), r0 = c.front(5, 5, 0);
@@ -1155,6 +1289,50 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     c.stop(); cv.remove();
     return drawn >= 4 && uploads === 0 ? true : `${drawn} frames of the sweep uploaded the field ${uploads} times`;
   });
+  // The site makes carve paused on hover and starts it on a click: held paused it asks for no frames (nor do the two it
+  // is drawn from), it is built by then (starting compiles nothing), and started fresh at a moment it shows that
+  // moment's glyphs, not the last ones easing out. Without fresh (North Star's page) the glyphs ease on as before.
+  await check('carve: held paused it asks for no frames and is ready; set({ start, fresh }) starts from that moment', async () => {
+    const before = queue.size, out = [];
+    const P = WebGLRenderingContext.prototype, compile = P.compileShader;
+    let compiled = 0;
+    const shot = async (run) => {
+      const real = performance.now, at = real.call(performance);
+      performance.now = () => at; // standing still: the clock doesn't move past `start`
+      try { return await run(); } finally { performance.now = real; }
+    };
+    const a = fresh(), b = fresh(), c = fresh();
+    const one = carve(a, { paused: true, start: 40 }), two = carve(b, { paused: true, start: 100 }), three = carve(c, { paused: true, start: 40 });
+    await frames(4);
+    if (queue.size !== before) out.push(`held paused: ${queue.size - before} frames asked for`);
+    P.compileShader = function (...x) { compiled++; return compile.apply(this, x); };
+    let x, y, z;
+    try {
+      await shot(async () => {
+        one.set({ paused: false, start: 100, fresh: true }); three.set({ paused: false, start: 100 });
+        await frames(1); x = read(a).data; z = read(c).data;
+      });
+    } finally { P.compileShader = compile; }
+    two.frame(100); y = read(b).data;
+    for (const k of [one, two, three]) k.stop();
+    a.remove(); b.remove(); c.remove();
+    if (compiled) out.push(`starting compiled ${compiled} shaders`);
+    if (!same(x, y)) out.push('started fresh at 100 it is not the picture of a carve started at 100');
+    if (same(z, y)) out.push('started without fresh it did not ease on from its last glyphs');
+    if (away(y, [0, 0, 0]) <= MIN) out.push('nothing drawn');
+    return out.length ? out.join('; ') : true;
+  });
+  await check('carve: paused, a set, a dim or a sweep wakes it, and it rests again', async () => {
+    const before = queue.size, out = [];
+    const cv = fresh(), c = carve(cv, { paused: true, face: 'stone' });
+    await frames(4);
+    const woke = async (what, f) => { f(); if (queue.size !== before + 1) out.push(`${what}: ${queue.size - before} frames asked`); for (let k = 0; k < 150 && queue.size !== before; k++) await frames(1); if (queue.size !== before) out.push(`after ${what}: still asking`); };
+    await woke('set()', () => c.set({ cell: 10 }));
+    await woke('setDim()', () => c.setDim(0.5));
+    await woke('sweep()', () => c.sweep({ x: 5, y: 5, duration: 0.1 }));
+    c.stop(); cv.remove();
+    return out.length ? out.join('; ') : true;
+  });
   await check('obsidian: time says its clock, at(t) goes on from t', async () => {
     const cv = fresh(), o = obsidian(cv);
     await frames(3);
@@ -1196,6 +1374,24 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     return one && one.x === 40 && one.y === 30 && one.time === 77 && left === '' && two === null && three === null && four === null && kept === '#talk' ? true : JSON.stringify([one, left, two, three, four, kept]);
   });
 }
+
+// Drawing every frame reads no canvas's CSS box (which would lay the page out each frame): it is measured when the
+// browser says the size changed. A resize is still followed.
+await check('backdrops: no layout read a frame; a new size is still drawn', async () => {
+  const { obsidian } = await import('../src/obsidian.js'), { carve } = await import('../src/carve.js');
+  const out = [];
+  for (const [name, make] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 })], ['backdrop', (cv) => backdrop(cv, { fps: 1000 })], ['carve', (cv) => carve(cv)]]) {
+    const cv = fresh(), b = make(cv);
+    await frames(3);
+    const n = await layoutReads(() => frames(20));
+    cv.style.width = '340px'; await frames(2);
+    const width = cv.width;
+    b.stop(); cv.remove();
+    if (n) out.push(`${name}: ${n} reads in 20 frames`);
+    if (width !== 340 * Math.min(Math.max(devicePixelRatio, 1), 2)) out.push(`${name}: ${width} px wide after a resize to 340`);
+  }
+  return out.length ? out.join('; ') : true;
+});
 
 // The playground (demo.html, `npm run demo`) loads without an error and draws every product's marks.
 await check('demo.html loads, without errors, with every mark', async () => {

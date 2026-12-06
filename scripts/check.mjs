@@ -2,7 +2,7 @@
 // The kit's checks (scripts/check.html, listed in the README): the modules load; each .d.ts declares the names its
 // module exports; the backdrop, the agent and the mark draw what they should and hold up. Pictures go to dist/check/.
 //   node scripts/check.mjs            (exit 1 on any failure)
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { readFile, readdir, stat, writeFile, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root, runPage } from './chrome.mjs';
 
@@ -17,6 +17,21 @@ for (const [m, names] of Object.entries(exports)) {
   const missing = names.filter((n) => !declared.has(n)), extra = [...declared].filter((n) => !names.includes(n));
   results[`${m}.d.ts matches ${m}.js`] = !missing.length && !extra.length ? true : `undeclared: ${missing.join(', ') || '-'}; declared but not exported: ${extra.join(', ') || '-'}`;
 }
+
+// What a page downloads: each module, and all the fonts, within a budget of bytes (raised on purpose, never by drift).
+const BUDGET = {
+  'src/field.js': 35500, 'src/obsidian.js': 20500, 'src/backdrop.js': 19000, 'src/carve.js': 24000, 'src/molten.js': 17000,
+  'src/mark.js': 12500, 'src/pass.js': 10500, 'src/agent.js': 9500, 'src/tokens.js': 2000,
+};
+const FONTS_BUDGET = 244000;
+for (const [file, max] of Object.entries(BUDGET)) {
+  const size = (await stat(join(root, file))).size;
+  results[`bytes: ${file} within ${max}`] = size <= max ? true : `${size} bytes`;
+}
+const fonts = (await readdir(join(root, 'fonts'))).filter((f) => f.endsWith('.woff2'));
+let fontBytes = 0;
+for (const f of fonts) fontBytes += (await stat(join(root, 'fonts', f))).size;
+results[`bytes: the fonts within ${FONTS_BUDGET}`] = fontBytes <= FONTS_BUDGET ? true : `${fontBytes} bytes in ${fonts.length} files`;
 
 const out = join(root, 'dist/check');
 await rm(out, { recursive: true, force: true }); // pictures of checks that are gone go too

@@ -38,6 +38,8 @@ export type ObsidianOptions = {
   paused?: boolean;
   /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
   onFrame?: ((obsidian: Obsidian, dt: number) => void) | null;
+  /** Called just after it has drawn a frame on its canvas (the canvas can be read then, as molten's mirror copy() does). */
+  onDrawn?: ((obsidian: Obsidian) => void) | null;
   /** false: always at full detail. true: on a machine whose frames come too slow it draws at half the canvas px, then also less often. Default true. */
   adapt?: boolean;
 };

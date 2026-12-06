@@ -26,55 +26,38 @@
 //   detail      the share of the canvas px the field is drawn at (the rest is smoothed), said for a screen of 2
 //               canvas px per CSS px (one with fewer gets as many more)                                          0.5
 //   fps         steps per second of the page's time, whatever the speed                                         30
-//   clock · paused · onFrame · adapt   as the ASCII backdrop's                          its own · false · none · true
+//   clock · paused · onFrame · onDrawn · adapt   as the ASCII backdrop's        its own · false · none · none · true
 //
 // What it costs: the field, worked out once a frame on a picture of `detail` of the canvas px (where it has no form its
-// strands and colour aren't worked out), and the stone made from it only where there is ink. Between steps (fps), and
-// at dim 0 whatever the time, nothing is drawn: only a change draws.
+// strands and colour aren't worked out), and the stone made from it only where there is ink; each picture drawn again
+// only when what it is drawn from changed (a tint easing doesn't redraw the height, a dim only the last step). Between
+// steps (fps), and at dim 0 whatever the time, nothing is drawn: only a change draws; paused or at dim 0, settled, it
+// asks for no frames at all.
 //
 // It holds up as the ASCII backdrop does in what a page meets every day: without WebGL the canvas shows the background
 // and onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas
 // takes a new one after stop(), even after an ASCII backdrop; on a machine that can't keep up it draws at half the canvas
 // px, then at most 12 times a second (`quality`); and a canvas stopped out of the page lets go of its context. All of
 // that is field.js's `life`, which every backdrop is built of.
-import { FIELD_GLSL, MAX_STOPS, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, life, program, quad, stopsFrom } from './field.js';
+import { FIELD_HEAD, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, programs, quad, stopsFrom, target, texture, toSrgb } from './field.js';
 
-const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook } = life;
+const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep } = life;
 
 /** Obsidian's own defaults; an option left out, or undefined, takes them. */
 export const OBSIDIAN = { density: 0.39, speed: 0.57, brightness: 0.88, relief: 0.8, polish: 11, spread: 0.5, detail: 0.5, fps: 30 };
 // What it shares with the ASCII backdrop.
-const DEFAULTS = { theme: 'dark', colors: STOPS, scale: 1, calm: 0.14, dim: 1, clock: null, paused: false, onFrame: null, adapt: true };
+const DEFAULTS = { theme: 'dark', colors: STOPS, scale: 1, calm: 0.14, dim: 1, clock: null, paused: false, onFrame: null, onDrawn: null, adapt: true };
 
 // Three steps, each on a smaller picture than the next. What costs is the field itself, and the field is smooth: so it
 // is worked out once, on small pictures (FIELD_FS: the height, a, and the colour, b); the stone is made from them at
 // `detail` of the canvas px (LOOK_FS), which is only reading textures; the last step (SHOW_FS) brings it to every canvas
 // px. uGrow is how far the height reaches past the screen's edges (so a reading beside an edge finds the field there,
 // not the edge repeated).
-const HEAD = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uTimePrev;
-uniform float uFade;
-uniform vec2 uAspect;
-uniform vec3 uStops[${MAX_STOPS}];
-uniform float uStopCount;
-uniform vec3 uTint;
-uniform float uTintMix;
-uniform float uDensity;
-uniform float uScale;
-uniform float uInk;
+const HEAD = `${FIELD_HEAD}
 uniform vec2 uGrow;
-#define FIELD_DENSITY uDensity
-#define FIELD_STOPS ${MAX_STOPS}
-#define FIELD_STOP_COUNT uStopCount
-${FIELD_GLSL}
 // The field at a place of the screen (uv 0..1): its colour, and its ink as a share.
 vec4 F(vec2 uv) {
-  vec2 p = (uv - 0.5) * uAspect / uScale;
-  vec4 w = fieldFlow(p, uTime);
-  if (uFade > 0.0) w = mix(w, fieldFlow(p, uTimePrev), uFade); // passing over a restart (fieldClock)
+  vec4 w = fieldAt(uv);
   return vec4(w.rgb, clamp(w.a * uInk, 0.0, 1.0));
 }
 `;
@@ -92,7 +75,7 @@ void main() {
   b: `${HEAD}
 void main() { gl_FragColor = vec4(clamp(F(vUv).rgb, 0.0, 1.0), 1.0); }`,
 };
-const FIELDS = Object.keys(FIELD_FS);
+const FIELDS = Object.keys(FIELD_FS), PICTURES = [...FIELDS, 'look'];
 // Where the slope of the height turns a light toward the eye, a highlight: one per colour, each from a light a little
 // aside of the last, so a highlight's ends part into colours. Flat ground gives none. The slope is taken between three
 // readings of the height, which is why the height is worked out once a px and not three times. uP: relief, polish,
@@ -150,11 +133,13 @@ uniform float uDim;
 uniform float uGain;
 uniform float uLight;
 uniform vec3 uPaper;
+uniform vec3 uGround;
 ${PRINT_GLSL}
 void main() {
   vec4 t = texture2D(uScene, vUv);
-  // No highlight here (most of the screen): on the dark theme, the background as it is below. The same, to the bit.
-  if (t.a == 0.0 && uLight < 0.5) { gl_FragColor = vec4(toSrgb(min(uPaper, vec3(1.0))), 1.0); return; }
+  // No highlight here (most of the screen): on the dark theme, the background as it is below (uGround: the paper in
+  // sRGB, worked out once a frame rather than once a px).
+  if (t.a == 0.0 && uLight < 0.5) { gl_FragColor = vec4(uGround, 1.0); return; }
   vec3 c = t.rgb;
   float calm = uCalm > 0.0 ? 1.0 - smoothstep(1.0 - uCalm, 1.0, vUv.y) : 1.0;
   float a = clamp(pow(t.a, 2.2) * uBright * calm, 0.0, 1.0);
@@ -174,40 +159,22 @@ const START = 40;
 export function obsidian(canvas, options = {}) {
   options = options || {};
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background);
-  let dirty = true, stopped = false, gpu = null;
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
   const hold = claim(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = hold.gl;
   const paint = ground(canvas), eased = easing(), { tint, dim } = eased, pace = pacer();
 
   // Everything on the GPU, built at the start and again when a lost context comes back: a program for each step, and
   // a picture for each step but the last.
-  function build() {
-    gpu = null;
-    if (!gl || gl.isContextLost()) return;
-    const made = [];
-    try {
-      const make = (fs) => { const p = program(gl, fs); made.push(p); return p; };
-      gpu = { a: make(FIELD_FS.a), b: make(FIELD_FS.b), look: make(LOOK_FS), show: make(SHOW_FS), buffer: quad(gl), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), grow: 1.02 };
-      for (const k of ['a', 'b', 'look']) Object.assign(gpu[k], { texture: gl.createTexture(), fbo: gl.createFramebuffer(), w: 0, h: 0 });
-    } catch (e) {
-      for (const p of made) gl.deleteProgram(p.p);
-      gpu = null;
-      console.warn('@atem-lab/kit: obsidian could not draw, the background shows instead.', e);
-      return;
-    }
-    dirty = true;
-  }
-  function free() {
-    if (!gpu || gl.isContextLost()) { gpu = null; return; }
+  const held = keep(canvas, hold, 'obsidian', () => {
+    const [a, b, look, show] = programs(gl, [FIELD_FS.a, FIELD_FS.b, LOOK_FS, SHOW_FS]);
+    const gpu = { a, b, look, show, buffer: quad(gl), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), grow: 1.02 };
+    for (const k of PICTURES) Object.assign(gpu[k], { texture: texture(gl, k !== 'a'), fbo: gl.createFramebuffer(), w: 0, h: 0, drawn: null, n: 0 });
+    return gpu;
+  }, (gpu) => {
     for (const k of ['a', 'b', 'look', 'show']) gl.deleteProgram(gpu[k].p);
-    for (const k of ['a', 'b', 'look']) { gl.deleteTexture(gpu[k].texture); gl.deleteFramebuffer(gpu[k].fbo); }
+    for (const k of PICTURES) { gl.deleteTexture(gpu[k].texture); gl.deleteFramebuffer(gpu[k].fbo); }
     gl.deleteBuffer(gpu.buffer);
-    gpu = null;
-  }
-  const lost = (e) => { e.preventDefault(); gpu = null; };
-  const restored = () => { hold.restored(); if (!stopped) build(); };
-  canvas.addEventListener('webglcontextlost', lost);
-  canvas.addEventListener('webglcontextrestored', restored);
+  }, () => touch());
 
   // An option of obsidian's own: the one given, or its default.
   const own = (k) => num(o[k], 0, OBSIDIAN[k]);
@@ -224,42 +191,38 @@ export function obsidian(canvas, options = {}) {
     if (first || 'background' in next || 'theme' in next) paper = paint(o.background, theme);
     if (first || 'colors' in next) stops = stopsFrom(Array.isArray(o.colors) && o.colors.length ? o.colors : STOPS);
     if ('dim' in next) eased.dimAt(o.dim);
-    dirty = true;
+    touch();
   }
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px (half of that on a machine that can't keep up); the
   // stone is `detail` of it.
   function resize() {
     const { dpr, w, h, changed } = sizeCanvas(canvas, pace.fine);
-    if (changed) dirty = true;
+    if (changed) touch();
+    const gpu = held.gpu;
     if (!gpu) return;
     // The detail is said for a screen of 2 canvas px per CSS px: one with fewer draws as many CSS px' worth.
     const detail = Math.min(1, Math.max(0.05, Number.isFinite(o.detail) ? o.detail : (OBSIDIAN.detail * 2 * pace.fine) / dpr));
     const c = Math.max(2, Math.ceil(w * detail)), r = Math.max(2, Math.ceil(h * detail));
-    fit(gpu.look, c, r, true);
-    fit(gpu.a, c, r, false); // the packed height is read as it is, not blended
-    fit(gpu.b, Math.ceil(c / 12), Math.ceil(r / 12), true);
+    fit(gpu, gpu.look, c, r);
+    fit(gpu, gpu.a, c, r); // the packed height is read as it is, not blended
+    fit(gpu, gpu.b, Math.ceil(c / 12), Math.ceil(r / 12));
   }
-  // A picture to draw into, of this size, its readings blended or not.
-  function fit(t, w, h, smooth) {
+  // A picture to draw into, of this size (what it held is gone).
+  function fit(gpu, t, w, h) {
     w = Math.max(2, Math.min(gpu.max, w)); h = Math.max(2, Math.min(gpu.max, h));
     if (t.w === w && t.h === h) return;
-    t.w = w; t.h = h;
-    gl.bindTexture(gl.TEXTURE_2D, t.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    dirty = true;
+    t.w = w; t.h = h; t.drawn = null;
+    target(gl, t.texture, t.fbo, w, h);
+    touch();
   }
+  // Whether a picture is to be drawn again: what it is drawn from (`from`) isn't what it holds. It is remembered.
+  const again = (t, from) => { if (t.drawn && same(t.drawn, from)) return false; t.drawn = from; t.n++; return true; };
 
   // Whether the last frame was drawn at dim 0: then the screen is the background whatever the time.
   let blank = false;
   function render(t) {
+    const gpu = held.gpu;
     if (!gpu) return;
     const w = canvas.width, h = canvas.height;
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
@@ -268,47 +231,46 @@ export function obsidian(canvas, options = {}) {
     // At dim 0 the last step multiplies the stone by 0: it isn't worked out.
     blank = dim.value === 0;
     if (!blank) {
-      const clock = fieldClock(t);
-      // The field, on its small pictures.
+      // The field, on its small pictures; each drawn again only when what it is drawn from has changed (a tint easing
+      // changes the colour and the stone, never the height; a dim, only the last step). The height is the ink alone:
+      // the colours and the tint don't go into it.
+      const field = { t, w, h, stops, tint, density: own('density'), scale: o.scale, ink: theme.ink }, grow = gpu.grow;
+      const inputs = {
+        a: [t, w / h, field.density, o.scale, theme.ink, grow, gpu.a.w, gpu.a.h],
+        b: [t, w / h, stops, tint.rgb[0], tint.rgb[1], tint.rgb[2], tint.mix, field.density, o.scale, gpu.b.w, gpu.b.h],
+      };
       for (const k of FIELDS) {
         const f = gpu[k], u = f.u;
+        if (!again(f, inputs[k])) continue;
         gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
         gl.viewport(0, 0, f.w, f.h);
         gl.useProgram(f.p);
         gl.uniform2f(u.uUvScale, 1, 1);
-        gl.uniform1f(u.uTime, clock.time);
-        gl.uniform1f(u.uTimePrev, clock.prev);
-        gl.uniform1f(u.uFade, clock.fade);
-        gl.uniform2f(u.uAspect, w / h, 1);
-        gl.uniform3fv(u.uStops, stops);
-        gl.uniform1f(u.uStopCount, stops.length / 3);
-        gl.uniform3fv(u.uTint, tint.rgb);
-        gl.uniform1f(u.uTintMix, tint.mix);
-        gl.uniform1f(u.uDensity, own('density'));
-        gl.uniform1f(u.uScale, o.scale);
-        gl.uniform1f(u.uInk, theme.ink);
-        gl.uniform2f(u.uGrow, gpu.grow, gpu.grow);
+        fieldUniforms(gl, u, field);
+        gl.uniform2f(u.uGrow, grow, grow);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       // The stone, from them.
-      const look = gpu.look, u = look.u;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, look.fbo);
-      gl.viewport(0, 0, look.w, look.h);
-      gl.useProgram(look.p);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, gpu.b.texture);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, gpu.a.texture);
-      gl.uniform1i(u.uA, 0);
-      gl.uniform1i(u.uB, 1);
-      gl.uniform2f(u.uUvScale, 1, 1);
-      gl.uniform2f(u.uSizeA, gpu.a.w, gpu.a.h);
-      gl.uniform2f(u.uGrow, gpu.grow, gpu.grow);
-      gl.uniform2f(u.uAspect, w / h, 1);
-      gl.uniform3f(u.uP, own('relief'), Math.max(1, own('polish')), own('spread'));
-      gl.uniform3fv(u.uTint, tint.rgb);
-      gl.uniform1f(u.uTintMix, tint.mix);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const look = gpu.look, u = look.u, relief = own('relief'), polish = Math.max(1, own('polish')), spread = own('spread');
+      if (again(look, [gpu.a.n, gpu.b.n, look.w, look.h, w / h, relief, polish, spread, tint.rgb[0], tint.rgb[1], tint.rgb[2], tint.mix])) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, look.fbo);
+        gl.viewport(0, 0, look.w, look.h);
+        gl.useProgram(look.p);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, gpu.b.texture);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, gpu.a.texture);
+        gl.uniform1i(u.uA, 0);
+        gl.uniform1i(u.uB, 1);
+        gl.uniform2f(u.uUvScale, 1, 1);
+        gl.uniform2f(u.uSizeA, gpu.a.w, gpu.a.h);
+        gl.uniform2f(u.uGrow, grow, grow);
+        gl.uniform2f(u.uAspect, w / h, 1);
+        gl.uniform3f(u.uP, relief, polish, spread);
+        gl.uniform3fv(u.uTint, tint.rgb);
+        gl.uniform1f(u.uTintMix, tint.mix);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
     }
     const show = gpu.show, u = show.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -324,66 +286,54 @@ export function obsidian(canvas, options = {}) {
     gl.uniform1f(u.uGain, GAIN);
     gl.uniform1f(u.uLight, o.theme === 'light' ? 1 : 0);
     gl.uniform3fv(u.uPaper, paper);
+    gl.uniform3f(u.uGround, toSrgb(paper[0]), toSrgb(paper[1]), toSrgb(paper[2]));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (typeof o.onDrawn === 'function') hook(o.onDrawn, api);
   }
-
-  apply(options, true);
-  build();
 
   // Its own clock runs by speed as it goes and steps fps times a second of the page's time; an outside clock is used as
-  // it is; paused, it holds the last frame.
-  let frameAt = performance.now(), flowed = START, stepped = START, steppedAt = -Infinity, last = 0, raf = 0;
-  function tick() {
-    if (stopped) return;
-    const at = performance.now(), dt = at - frameAt;
-    frameAt = at;
-    if (pace.measure(dt, o)) dirty = true;
-    resize();
-    if (typeof o.onFrame === 'function') hook(o.onFrame, api, dt);
-    if (stopped) return;
-    if (eased.step(at)) dirty = true;
-    if (!o.paused) flowed += (dt / 1000) * own('speed');
-    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
-    // The steps are taken in the page's time, fps a second whatever the speed (a slow flow moves less each step, not
-    // less often); a step is due a little early (0.9 of a period), so on a screen of 120 or 60 Hz they come evenly.
-    const fps = o.fps || OBSIDIAN.fps;
-    if (at - steppedAt >= 900 / fps) { steppedAt = at; stepped = flowed; }
-    const t = o.paused ? last : Number.isFinite(outside) ? outside : stepped;
-    // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
-    const due = dirty || (t !== last && !(blank && dim.value === 0));
-    if (due && pace.may(at)) { last = t; dirty = false; pace.drawn(at, !!gpu); render(t); }
-    raf = requestAnimationFrame(tick);
-  }
-  raf = requestAnimationFrame(tick);
+  // it is; paused, it holds the last frame. The steps are taken in the page's time, fps a second whatever the speed (a
+  // slow flow moves less each step, not less often); a step is due a little early (0.9 of a period), so on a screen of
+  // 120 or 60 Hz they come evenly.
+  let stepped = START, steppedAt = -Infinity, frames = null;
+  function touch() { if (frames) frames.touch(); }
+  apply(options, true);
+  held.make();
+  const spec = {
+    options: () => o, pace, eased, resize, render, api: null, start: START,
+    speed: () => own('speed'),
+    moment(flowed, at) {
+      const fps = o.fps || OBSIDIAN.fps;
+      if (at - steppedAt >= 900 / fps) { steppedAt = at; stepped = flowed; }
+      return stepped;
+    },
+    // A new moment draws nothing at dim 0: the screen is the background whatever the moment.
+    still: () => blank && dim.value === 0,
+    onGpu: () => !!held.gpu,
+  };
+  frames = ticker(canvas, spec);
 
   const api = {
     /** Change any option; the rest keep theirs. */
     set(next) { apply(next || {}); },
     /** Lean the field to a colour (amount 0..1, eased; 1 when left out); null and 0 let go. */
-    setTint(color, amount) { eased.tintTo(color, amount); },
+    setTint(color, amount) { eased.tintTo(color, amount); frames.wake(); },
     /** How much shows, eased: 0 none, 1 all. */
-    setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; },
+    setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; frames.wake(); },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
-    frame(t) { if (!Number.isFinite(t)) return; resize(); last = t; dirty = false; render(t); },
+    frame(t) { if (Number.isFinite(t)) frames.draw(t); },
     /** The field's time now, in seconds (to hand to another page or backdrop). */
-    get time() { return last || stepped; },
+    get time() { return frames.last || stepped; },
     /** Its own clock goes on from t seconds (as another page or backdrop left the field). */
-    at(t) { if (!Number.isFinite(t)) return; flowed = stepped = t; steppedAt = performance.now(); dirty = true; },
+    at(t) { if (!Number.isFinite(t)) return; frames.flowed = stepped = t; steppedAt = performance.now(); frames.touch(); },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
-    get webgl() { return !!gpu; },
+    get webgl() { return !!held.gpu; },
     /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second. */
     get quality() { return pace.quality; },
     /** Stop drawing and free what it holds on the GPU. The canvas may get a new one after. */
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener('webglcontextlost', lost);
-      canvas.removeEventListener('webglcontextrestored', restored);
-      free();
-      hold.release();
-    },
+    stop() { frames.stop(); held.stop(); },
   };
+  spec.api = api;
   return api;
 }

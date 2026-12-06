@@ -136,6 +136,52 @@ vec4 fieldFlow(vec2 p, float time) {
 }
 vec4 flow(vec2 p) { return fieldFlow(p, uTime); }`;
 
+// The head of a shader that draws the field on a full-screen quad (the ASCII backdrop's and obsidian's): the uniforms
+// the field needs and the ones it is placed by (uAspect, uScale; uInk is the theme's ink, for the shader to use), with
+// up to MAX_STOPS stops, and `vec4 fieldAt(vec2 uv)`: the field at a place of the screen (uv 0..1), passing over a
+// restart (fieldClock) as it comes. #define FIELD_INK_ONLY before it for a shader that reads only the ink. Its
+// uniforms are set by fieldUniforms().
+export const FIELD_HEAD = `
+precision highp float;
+varying vec2 vUv;
+uniform float uTime;
+uniform float uTimePrev;
+uniform float uFade;
+uniform vec2 uAspect;
+uniform vec3 uStops[${MAX_STOPS}];
+uniform float uStopCount;
+uniform vec3 uTint;
+uniform float uTintMix;
+uniform float uDensity;
+uniform float uScale;
+uniform float uInk;
+#define FIELD_DENSITY uDensity
+#define FIELD_STOPS ${MAX_STOPS}
+#define FIELD_STOP_COUNT uStopCount
+${FIELD_GLSL}
+vec4 fieldAt(vec2 uv) {
+  vec2 p = (uv - 0.5) * uAspect / uScale;
+  vec4 w = fieldFlow(p, uTime);
+  if (uFade > 0.0) w = mix(w, fieldFlow(p, uTimePrev), uFade);
+  return w;
+}`;
+// FIELD_HEAD's uniforms, on the program in use (`u` its uniforms by name): the field at t seconds on a canvas w × h,
+// with stops (stopsFrom), the tint ({ rgb, mix }), density, scale and ink.
+export function fieldUniforms(gl, u, { t, w, h, stops, tint, density, scale, ink }) {
+  const clock = fieldClock(t);
+  gl.uniform1f(u.uTime, clock.time);
+  gl.uniform1f(u.uTimePrev, clock.prev);
+  gl.uniform1f(u.uFade, clock.fade);
+  gl.uniform2f(u.uAspect, w / h, 1);
+  gl.uniform3fv(u.uStops, stops);
+  gl.uniform1f(u.uStopCount, stops.length / 3);
+  gl.uniform3fv(u.uTint, tint.rgb);
+  gl.uniform1f(u.uTintMix, tint.mix);
+  gl.uniform1f(u.uDensity, density);
+  gl.uniform1f(u.uScale, scale);
+  gl.uniform1f(u.uInk, ink);
+}
+
 export const QUAD_VS = `
 attribute vec2 aPos;
 varying vec2 vUv;
@@ -203,6 +249,37 @@ export function program(gl, fs, vs = QUAD_VS) {
     u[name] = gl.getUniformLocation(p, name);
   }
   return { p, u };
+}
+
+// Several programs (program() each), all or none: one that fails throws, and those made before it are freed.
+export function programs(gl, sources, vs = QUAD_VS) {
+  const made = [];
+  try {
+    for (const fs of sources) made.push(program(gl, fs, vs));
+  } catch (e) {
+    for (const p of made) gl.deleteProgram(p.p);
+    throw e;
+  }
+  return made;
+}
+
+// A texture read clamped at its edges, blended (smooth) or not; bound to TEXTURE_2D of the active unit.
+export function texture(gl, smooth = true) {
+  const t = gl.createTexture(), filter = smooth ? gl.LINEAR : gl.NEAREST;
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+// A picture to draw into: the texture made w × h (its old content gone), drawn into through the framebuffer.
+export function target(gl, t, fbo, w, h) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
 // A full-screen quad in attribute 0; returns its buffer.
@@ -359,6 +436,13 @@ function easing() {
     dimAt(value) { dim.target = dim.value = value; },
     /** Whether the dim is at a value and staying there. */
     dimIs(value) { return dim.value === value && dim.target === value; },
+    /** Whether the tint or the dim is still on its way. */
+    get moving() {
+      const rgb = tint.rgb, to = tint.to;
+      return tint.mix !== tint.target || rgb[0] !== to[0] || rgb[1] !== to[1] || rgb[2] !== to[2] || dim.value !== dim.target;
+    },
+    /** The next step counts from `at` (ms): after a rest, the time nothing moved in isn't a step. */
+    from(at) { at0 = at; },
   };
 }
 
@@ -396,13 +480,22 @@ function pacer() {
     may(at) { return level < 2 || at - drawnAt >= 1000 / SPARSE_FPS; },
     /** A frame drew at `at`; onGpu: with WebGL (only those say how fast drawing is). */
     drawn(at, onGpu) { drew = onGpu; drawnAt = at; },
+    /** The frames rested: the time till the next says nothing about drawing. */
+    rested() { drew = false; },
   };
 }
 
+// A canvas's CSS box (clientWidth, clientHeight) as last measured where the page was laid out anyway: when the
+// browser told of a new size (loop's ResizeObserver) or the window changed. Reading it from the canvas each frame would
+// make the browser lay the page out each frame.
+const boxes = new WeakMap();
+// The canvas's CSS box: the one measured, else read now.
+function box(canvas) { return boxes.get(canvas) || { w: canvas.clientWidth, h: canvas.clientHeight }; }
+
 // The canvas follows its CSS box at 1–2 canvas px per CSS px, times `fine`.
 function sizeCanvas(canvas, fine) {
-  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine;
-  const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine, b = box(canvas);
+  const w = Math.max(1, Math.round(b.w * dpr)), h = Math.max(1, Math.round(b.h * dpr));
   const changed = canvas.width !== w || canvas.height !== h;
   if (changed) { canvas.width = w; canvas.height = h; }
   return { dpr, w, h, changed };
@@ -420,5 +513,150 @@ function defaulted(next, defaults) {
 // A hook that throws doesn't stop a backdrop: its error is reported, and the next frame comes.
 function hook(f, ...args) { try { f(...args); } catch (e) { setTimeout(() => { throw e; }); } }
 
+// The animation frames a backdrop draws in, asked of the browser only while it wants them: frame(at) runs in each (at:
+// performance.now()) and says whether to go on (true) or rest (false); wake() asks for frames again. A new size of the
+// canvas (or the window, or the screen's px per CSS px) is measured then, told to resized(), and a resting loop runs a
+// frame there and then: the browser tells it after its layout and before it paints, so the new size is drawn in the
+// frame that shows it. Waking it while it runs does nothing; stop() ends it.
+function loop(canvas, frame, resized = () => {}) {
+  let raf = 0, stopped = false, watch = null, screen = null;
+  const run = () => { raf = 0; if (!stopped && frame(performance.now()) && !raf && !stopped) raf = requestAnimationFrame(run); };
+  const wake = () => { if (!raf && !stopped) raf = requestAnimationFrame(run); };
+  const sized = () => {
+    if (stopped) return;
+    const was = boxes.get(canvas);
+    if (watch) boxes.set(canvas, { w: canvas.clientWidth, h: canvas.clientHeight });
+    const now = boxes.get(canvas);
+    resized();
+    // A new box is drawn now, in the frame that shows it (this frame's own has already run, on the old one); a resting
+    // loop draws whatever changed.
+    if (raf && (!was || !now || was.w !== now.w || was.h !== now.h)) { cancelAnimationFrame(raf); raf = 0; }
+    if (!raf) run();
+  };
+  // A screen with other px per CSS px (the window moved to another, or zoomed): asked again for the new one each time.
+  const dense = () => {
+    if (screen) screen.removeEventListener('change', dense);
+    if (stopped || typeof matchMedia === 'undefined') return;
+    if (screen) sized();
+    screen = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    screen.addEventListener('change', dense);
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    watch = new ResizeObserver(sized);
+    // Its device px where the browser says them (a new screen's px per CSS px is a new size), else its CSS box.
+    try { watch.observe(canvas, { box: 'device-pixel-content-box' }); } catch { watch.observe(canvas); }
+  }
+  addEventListener('resize', sized);
+  dense();
+  raf = requestAnimationFrame(run);
+  return {
+    wake,
+    /** Whether a frame is asked for. */
+    get waiting() { return !!raf; },
+    stop() {
+      stopped = true;
+      cancelAnimationFrame(raf); raf = 0;
+      if (watch) watch.disconnect();
+      boxes.delete(canvas);
+      removeEventListener('resize', sized);
+      if (screen) screen.removeEventListener('change', dense);
+    },
+  };
+}
+
+// The frames of a backdrop on its own clock (ascii, obsidian), which they share. Each frame: the pacer measures, the
+// canvas follows its box (b.resize), onFrame runs, the tint and dim ease, its own clock runs by speed (b.speed();
+// paused, it holds; b.moment(flowed, at) is the moment it shows), an outside clock is used as it is, and a new moment
+// or a change (touch) draws (b.render). A new moment draws nothing when the screen is the background whatever the
+// moment (b.still(): at dim 0). Paused, still or without WebGL (b.onGpu()), with nothing changed, nothing easing and no
+// onFrame, nothing can come of a frame: it rests until a change (touch, wake) or a new size; the time it rested at dim 0
+// still flows.
+// b: { options(), pace, eased, resize(), speed(), moment(flowed, at), render(t), still(), onGpu(), api, start }.
+function ticker(canvas, b) {
+  const { pace, eased } = b;
+  let frameAt = performance.now(), flowed = b.start, last = 0, dirty = true, stopped = false, rest = null;
+  // Woken from a rest: nothing eased while it rested, a paused clock didn't run (the time since isn't a frame's), and
+  // the time till the next frame says nothing about drawing.
+  const woke = () => {
+    if (!rest) return;
+    const now = performance.now();
+    if (rest.paused) frameAt = now;
+    eased.from(now); pace.rested();
+    rest = null;
+  };
+  let ticking = false;
+  const frames = loop(canvas, (at) => {
+    ticking = true;
+    try { return tick(at); } finally { ticking = false; }
+  }, woke);
+  function tick(at) {
+    if (stopped) return false;
+    const dt = at - frameAt;
+    frameAt = at;
+    let o = b.options();
+    if (pace.measure(dt, o)) dirty = true;
+    b.resize();
+    if (typeof o.onFrame === 'function') hook(o.onFrame, b.api, dt);
+    if (stopped) return false;
+    o = b.options();
+    if (eased.step(at)) dirty = true;
+    if (!o.paused) flowed += (dt / 1000) * b.speed();
+    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
+    const own = b.moment(flowed, at);
+    const t = o.paused ? last : Number.isFinite(outside) ? outside : own;
+    // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
+    const due = dirty || (t !== last && !b.still());
+    if (due && pace.may(at)) { last = t; dirty = false; pace.drawn(at, b.onGpu()); b.render(t); }
+    if (dirty || eased.moving || typeof o.onFrame === 'function' || !(o.paused || b.still() || !b.onGpu())) return true;
+    rest = { paused: !!o.paused };
+    return false;
+  }
+  const wake = () => { woke(); frames.wake(); };
+  return {
+    /** Something changed: the next frame draws (one under way sees it itself). */
+    touch() { dirty = true; if (!ticking) wake(); },
+    /** Something may change (a tint, a dim, an option): frames come again. */
+    wake,
+    /** Draw the moment t now. */
+    draw(t) { b.resize(); last = t; dirty = false; b.render(t); },
+    get last() { return last; },
+    get flowed() { return flowed; },
+    set flowed(t) { flowed = t; },
+    get waiting() { return frames.waiting; },
+    stop() { stopped = true; frames.stop(); },
+  };
+}
+
+// What a backdrop holds on the GPU: made by build() now and again when a lost context comes back (one that throws
+// leaves nothing, with a warning that the background shows instead: `what` could not draw), freed by free(gpu) at
+// stop() while the context is there, which also lets go of the canvas (hold.release()). built() is told each time.
+function keep(canvas, hold, what, build, free, built = () => {}) {
+  const gl = hold.gl;
+  let gpu = null, stopped = false;
+  const make = () => {
+    gpu = null;
+    if (!gl || gl.isContextLost() || stopped) return;
+    try { gpu = build(); } catch (e) { gpu = null; console.warn(`@atem-lab/kit: ${what} could not draw, the background shows instead.`, e); return; }
+    built(gpu);
+  };
+  const lost = (e) => { e.preventDefault(); gpu = null; };
+  const restored = () => { hold.restored(); make(); };
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  return {
+    get gpu() { return gpu; },
+    make,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+      if (gpu && !gl.isContextLost()) free(gpu);
+      gpu = null;
+      hold.release();
+    },
+  };
+}
+
 /** The parts the backdrops are built of (ascii, obsidian, carve; see above). */
-export const life = { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook };
+export const life = { claim, ground, easing, pacer, sizeCanvas, box, num, same, defaulted, hook, loop, ticker, keep };

@@ -54,7 +54,8 @@ b.stop();                                            // frees the GPU; the canva
 | `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · hold the last frame (`frame(t)` moves it; `set()` and resizes redraw it) | 30 · its own · false |
 | `field` | `false`: only empty cells (a mask still covers with them) | true |
 | `transparent` | a canvas that shows the page through where a mask leaves it open (set at creation) | false |
-| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)`, with or without WebGL | none |
+| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)`, with or without WebGL (while there is one, frames keep coming) | none |
+| `onDrawn` | called just after it has drawn a frame on its canvas, with `(backdrop)`: the canvas can be read then | none |
 | `adapt` | `false`: always at full detail, however slow the frames come (see below) | true |
 
 A **mask** hides or shows it cell by cell, each cell at its own random moment: `setMask('covering', p)` covers as `p`
@@ -67,6 +68,11 @@ frames have come slower than 20 a second for two seconds it draws at half the ca
 glyphs as big as before, softer), and if that is still too slow, at most 12 times a second. Once, after ten smooth
 seconds, it tries one step finer again; slow a second time, it stays. `b.quality` says where it is (1, 0.5, 0.25);
 `adapt: false` keeps it at full.
+
+It asks for animation frames only while one could show something new: paused, or at `dim` 0, with nothing changed,
+nothing easing and no `onFrame`, it asks for none until `set()`, `setTint()`, `setDim()`, `setMask()`, `at()` or a new
+size of its canvas (a ResizeObserver; the size is measured then, never read each frame, which would lay the page out
+each frame). The time it spends at dim 0 still flows.
 
 It holds up when WebGL doesn't: without WebGL, or when its shaders can't compile, the canvas shows the background,
 `onFrame` still runs and `b.webgl` is false; a GPU context the browser takes away is rebuilt when it comes back; and
@@ -102,7 +108,7 @@ o.set({ speed: 0.3 });  o.setTint('#e8264f', 0.82);  o.setDim(0.5);  o.frame(31)
 o.time;  o.at(120);                                  // the field's time now; its clock goes on from 120 s
 ```
 
-It takes `theme`, `background`, `colors`, `scale`, `calm`, `dim`, `clock`, `paused`, `onFrame` and `adapt` as the ASCII
+It takes `theme`, `background`, `colors`, `scale`, `calm`, `dim`, `clock`, `paused`, `onFrame`, `onDrawn` and `adapt` as the ASCII
 backdrop does, and has defaults of its own (`OBSIDIAN`): `density` 0.39 · `speed` 0.57 · `brightness` 0.88 (as the eye
 takes it, 0 … 1) · `relief` 0.8 · `polish` 11 · `spread` 0.5 · `detail` 0.5 · `fps` 30. `relief` is how steep the stone
 is, `polish` how small its highlights (higher: finer, sharper), `spread` how far their colours part. `speed` is how fast
@@ -115,7 +121,9 @@ px (said for a screen of 2 canvas px per CSS px), as a height, and its colour on
 stone is made from them, and the last step smooths it up to every canvas px. Where the field has no form its strands
 and colour aren't worked out, and where there is no ink neither is the stone's slope, nor on the dark theme the last
 step's light (the same picture, to the bit). On a 2560 × 1322 canvas (2x) a frame takes about 2.7 ms of an M1 Pro's GPU, more than half of it the field's
-height. Between steps nothing is drawn, and at `dim` 0 nothing is drawn as time passes. `obsidian.js` needs `field.js`
+height. Each of its pictures is drawn again only when what it is drawn from has changed: a tint easing redraws the
+colour, the stone and the screen but not the height (the tint doesn't go into it), a dim only the screen. Between steps
+nothing is drawn, at `dim` 0 nothing is drawn as time passes, and paused or at dim 0 it asks for no frames at all. `obsidian.js` needs `field.js`
 and nothing else.
 
 It holds up as the ASCII backdrop does, being built of the same parts (`life` in `field.js`): without WebGL the
@@ -142,7 +150,10 @@ c.setDim(0.25);  c.time;  c.stop();
 ```
 
 Options: `theme` (dark, light) · `cell` 9 (CSS px) · `live` 1 · `face` `'glyphs'` or `'stone'` · `start` 40 (the
-field's time to start at) · `dim` 1 · `paused`. `live` runs from the home page's calm (0: obsidian's pace, few muted
+field's time to start at) · `dim` 1 · `paused`. `set({ start, fresh: true })` starts the glyphs from that moment's
+own rather than easing on from the last ones shown: for a carve made paused (on a hover, say) and started later
+(`set({ paused: false, start: field.time, fresh: true })`); paused, it has drawn its first frame and asks for no frames,
+built and ready, so it starts at once. `live` runs from the home page's calm (0: obsidian's pace, few muted
 forms) to North Star's own life (1: about twice the pace, the forms denser, the field's own colours); a sweep takes it
 along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change hides in it. A sweep (`SWEEP`) takes
 1.4 s, fast out and settling, from the point out in a circle; its edge is a clean circle with nothing drawn at the front (`'wave'`) or the stone set
@@ -210,8 +221,8 @@ Star's: each takes the look of its page's backdrop. Given a picture of the world
 ```js
 import { molten, drawMolten, mirror } from '@atem-lab/kit/molten.js';
 
-const w = mirror();                                   // a small copy of the backdrop, taken as it draws
-obsidian(bg, { onFrame: () => w.take(bg) });
+const w = mirror();                                   // a small copy of the backdrop, taken each time it draws
+obsidian(bg, { onDrawn: () => w.copy(bg) });
 const m = molten(canvas, { world: w });               // a living one, mirroring it
 m.set({ mood: 'talking' });                           // as agent()'s; its bands flow faster as it thinks
 drawMolten(ctx, 620, t, { glad: true, world: picture, worldStamp: frameNo });   // one frame
@@ -219,9 +230,11 @@ drawMolten(ctx, 620, t, { glad: true, world: picture, worldStamp: frameNo });   
 
 It draws with WebGL into one canvas of its own (one for the page) and then onto yours; without WebGL it draws the glyph
 agent. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its copies). A backdrop
-can't be mirrored by its canvas alone: a WebGL canvas reads back blank once its frame is on screen, so `mirror()`'s
-`take()` is called from the backdrop's `onFrame` hook and copies at the end of that frame's task, once the backdrop has
-drawn (the ASCII backdrop and obsidian have the hook; carve not yet, so a mirror of it keeps its last copy).
+can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on screen, so
+`mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on the GPU
+(nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's task,
+reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not yet,
+so a mirror of it keeps its last copy.
 
 ## The mark
 
@@ -319,7 +332,8 @@ meet another version's.
   keeps `setDim` at 0 or above (and `set({ dim })` after it is at once), outlives an `onFrame` that throws, and gives
   way when its frames come slow (not with `adapt: false`). The same options set every frame, its colours given anew
   among them, draw nothing new; at dim 0 time passing draws nothing (a frame asked for, or a mask, draws the screen
-  alone) and the background shows. It has no depth buffer.
+  alone) and the background shows. It has no depth buffer. At rest it draws fps × its two passes a second; paused and
+  settled, or at dim 0, it asks for no frames, and a change, a tint, a dim, a mask or a resize wakes it.
 - **The GPU context**: it survives a lost context and works without WebGL (the background, and `onFrame` still runs).
   It lets go of the context of a canvas taken out of the page, at once or later, and takes it back however soon the
   canvas returns (moved in one go, back a moment after, or a backdrop stopped before its context came back); a
@@ -335,10 +349,17 @@ meet another version's.
   `set()` and on a resize; `setTint` leans to a colour and `setDim` stays at 0 or above; without WebGL the background
   and `onFrame`; it outlives an `onFrame` that throws; a slow flow steps as often as a fast one; the same options set
   every frame draw nothing new; it gives way when its frames come slow; at dim 0 time passing draws nothing; it has no
-  depth buffer.
+  depth buffer. At rest it draws fps × its four passes a second, and a tint easing draws its height no more often; a
+  dim easing draws only the last step; paused and settled, or at dim 0, it asks for no frames, and a change wakes it.
 - **Carve**: it draws glyphs in both themes; its stone is obsidian's to the pixel; a sweep ends at its face, `live`
   following; the front reaches the farthest corner by the end; its clock starts at `start`, and `stop()` takes its
-  hidden canvases out of the page; a canvas takes it after obsidian, and obsidian after it. Obsidian's `time` says its clock and `at(t)` goes on from t.
+  hidden canvases out of the page; a canvas takes it after obsidian, and obsidian after it. Held paused it asks for no frames (nor do the two it is drawn
+  from) and starting it compiles nothing; `set({ start, fresh: true })` shows that moment's glyphs, and without `fresh`
+  they ease on; a set, a dim or a sweep wakes it, and it rests again; at the stone's face it doesn't work out the
+  glyphs. Obsidian's `time` says its clock and `at(t)` goes on from t.
+- **Every frame**: no backdrop reads its canvas's CSS box in a frame (a layout read), and a resize is still drawn.
+  A mirror copied from `onDrawn` reads nothing back.
+- **Bytes**: each module and all the fonts within a budget (`check.mjs`).
 - **The pass**: a modified click, another button or another site is left to the browser; `arrive()` reads the
   address once and takes it out, and not a stale one or another hash.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a

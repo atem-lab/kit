@@ -18,7 +18,7 @@
 //   world   a picture of what is round it (a canvas, an image, or a mirror()): a sphere map          none
 //   worldStamp  when the picture is the same as at the last call, the same value (it isn't sent again); undefined:
 //               sent every call
-import { PRINT_GLSL, STOPS_LINEAR, hexLin, program, quad } from './field.js';
+import { PRINT_GLSL, STOPS_LINEAR, hexLin, program, quad, texture } from './field.js';
 import { colors as tokenColors } from './tokens.js';
 import { drawAgent } from './agent.js';
 
@@ -164,10 +164,8 @@ function renderer() {
   let P;
   try { P = program(gl, FS); } catch (e) { setTimeout(() => { throw e; }); return gpu; }
   quad(gl);
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
+  const tex = texture(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   const lin = new Map(), L = (hex) => lin.get(hex) || (lin.set(hex, new Float32Array(hexLin(hex))), lin.get(hex));
   let sent = { world: null, stamp: NaN };
   gpu = { canvas, gl, P, tex, L, sent };
@@ -175,31 +173,40 @@ function renderer() {
 }
 
 /**
- * A small copy of a backdrop for molten to mirror. A WebGL canvas (every backdrop's) reads back blank once its frame
- * is on screen, and a backdrop's onFrame hook runs before it draws; so take() waits for the end of that frame's task
- * (a microtask: after the backdrop has drawn, before the screen shows it), and a frame the backdrop didn't draw again
- * (blank to read) leaves the last copy as it was:
- *   const w = mirror(); obsidian(bg, { onFrame: () => w.take(bg) }); molten(orb, { world: w });
+ * A small copy of a backdrop for molten to mirror. Best from the backdrop's onDrawn hook, which runs just after it has
+ * drawn: copy() takes the picture then, on the GPU, nothing read back:
+ *   const w = mirror(); obsidian(bg, { onDrawn: () => w.copy(bg) }); molten(orb, { world: w });
+ * take() is for a hook that runs before the backdrop draws (onFrame): a WebGL canvas (every backdrop's) reads back blank
+ * once its frame is on screen, so take() waits for the end of that frame's task (a microtask: after the backdrop has
+ * drawn, before the screen shows it), and a frame the backdrop didn't draw again (blank, which it reads back to see)
+ * leaves the last copy as it was:
+ *   obsidian(bg, { onFrame: () => w.take(bg) });
  */
 export function mirror(width = 320, height = 200) {
-  const canvas = document.createElement('canvas'), scratch = document.createElement('canvas');
-  canvas.width = scratch.width = width; canvas.height = scratch.height = height;
-  const x = canvas.getContext('2d'), sx = scratch.getContext('2d', { willReadFrequently: true });
-  let queued = false;
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const x = canvas.getContext('2d');
+  let queued = false, sx = null;
   const m = {
     canvas, stamp: 0,
+    copy(source) {
+      x.clearRect(0, 0, width, height);
+      try { x.drawImage(source, 0, 0, width, height); } catch { return; }
+      m.stamp++;
+    },
     take(source) {
       if (queued) return;
       queued = true;
       queueMicrotask(() => {
         queued = false;
+        if (!sx) { const scratch = Object.assign(document.createElement('canvas'), { width, height }); sx = scratch.getContext('2d', { willReadFrequently: true }); }
         sx.clearRect(0, 0, width, height);
         try { sx.drawImage(source, 0, 0, width, height); } catch { return; }
         const d = sx.getImageData(0, 0, width, height).data;
         let seen = false;
         for (let i = 3; i < d.length; i += 64) if (d[i] && (d[i - 1] || d[i - 2] || d[i - 3])) { seen = true; break; }
         if (!seen) return;
-        x.clearRect(0, 0, width, height); x.drawImage(scratch, 0, 0); m.stamp++;
+        x.clearRect(0, 0, width, height); x.drawImage(sx.canvas, 0, 0); m.stamp++;
       });
     },
   };

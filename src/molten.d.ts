@@ -18,7 +18,13 @@ export type MoltenState = {
   /** The same value as at the last call when the picture hasn't changed (it isn't sent again); undefined: sent every call. */
   worldStamp?: unknown;
 };
-export type Mirror = { canvas: HTMLCanvasElement; stamp: number; take(source: CanvasImageSource): void };
+export type Mirror = {
+  canvas: HTMLCanvasElement; stamp: number;
+  /** Copy the source now, on the GPU: from a backdrop's onDrawn, just after it has drawn. */
+  copy(source: CanvasImageSource): void;
+  /** Copy the source at the end of this task, if it isn't blank then: from a backdrop's onFrame (before it draws). */
+  take(source: CanvasImageSource): void;
+};
 export function mirror(width?: number, height?: number): Mirror;
 export function speech(t: number): number;
 export function drawMolten(ctx: CanvasRenderingContext2D, size: number, t: number, state?: MoltenState): void;

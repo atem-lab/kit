@@ -45,12 +45,14 @@ export type BackdropOptions = {
   transparent?: boolean;
   /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
   onFrame?: ((backdrop: Backdrop, dt: number) => void) | null;
+  /** Called just after it has drawn a frame on its canvas (the canvas can be read then, as molten's mirror copy() does). */
+  onDrawn?: ((backdrop: Backdrop) => void) | null;
   /** false: always at full detail. true: on a machine whose frames come too slow it draws at half the canvas px, then also less often. Default true. */
   adapt?: boolean;
 };
 export type MaskMode = 'off' | 'covering' | 'revealing' | 'covered';
 export const MASK_MODES: Record<MaskMode, number>;
-export const DEFAULTS: Required<Omit<BackdropOptions, 'background' | 'ink' | 'weight' | 'onFrame' | 'clock'>> & { clock: null; onFrame: null };
+export const DEFAULTS: Required<Omit<BackdropOptions, 'background' | 'ink' | 'weight' | 'onFrame' | 'onDrawn' | 'clock'>> & { clock: null; onFrame: null; onDrawn: null };
 export type Backdrop = {
   set(options: BackdropOptions): void;
   /** Lean the field to a colour, eased; amount 0..1, 1 when left out. null and 0 let go. */

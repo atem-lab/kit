@@ -62,8 +62,8 @@ document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeUR
 
 const RIBBONS = { atem: null, ns: products.ns.ramp, orrery: products.orrery.ramp, grey: ['#ffffff', '#8a8a8a'] };
 const canvas = document.querySelector('canvas.field');
-// What molten mirrors: the backdrop, copied as it draws (carve has no onFrame yet: it keeps the last copy).
-const world = mirror(), taking = { onFrame: () => world.take(canvas) };
+// What molten mirrors: the backdrop, copied each time it has drawn (carve has no onDrawn yet: it keeps the last copy).
+const world = mirror(), taking = { onDrawn: () => world.copy(canvas) };
 let field = backdrop(canvas, taking), look = 'ascii';
 const orb = agent(document.querySelector('canvas.orb'));
 const stone = molten(document.querySelector('canvas.orb.molten'), { world });

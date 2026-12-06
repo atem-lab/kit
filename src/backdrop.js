@@ -33,12 +33,16 @@
 //   field       false: no field, only empty cells (a mask still covers with them)                              true
 //   transparent true: a canvas that shows the page through where a mask leaves it open                       false
 //   onFrame     called every animation frame before drawing, with (backdrop, dt in ms)                         none
+//   onDrawn     called just after it has drawn a frame, with (backdrop): its canvas can be read then           none
 //   adapt       false: always at full detail, however slow the frames come (see below)                        true
 //
 // A mask hides or shows the backdrop cell by cell, each cell at its own random moment: setMask('covering', p) covers
 // as p goes 0 → 1, 'revealing' uncovers, 'covered' is all covered, 'off' (the default) draws everything. With
 // `transparent`, a cell not covered lets the page through: a loading curtain that dissolves into the page; without it,
 // the cell shows the background.
+//
+// Paused, or at dim 0, with nothing changed, nothing easing and no onFrame, it asks for no animation frames until a
+// change (set, setTint, setDim, setMask) or a new size of its canvas.
 //
 // It gives way on a machine that can't keep up (no graphics card: every pixel is the processor's work): when its
 // frames have come slower than 20 a second for two seconds it draws at half the canvas px (a quarter of the pixels,
@@ -49,41 +53,22 @@
 // onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas may
 // get a new backdrop after stop() (React mounts twice in development); and a canvas stopped out of the page lets go of
 // its context. An option set to undefined is its default.
-import { FIELD_GLSL, MAX_STOPS, PRINT_GLSL, RAMP, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, life, program, quad, stopsFrom } from './field.js';
+import { FIELD_HEAD, PRINT_GLSL, RAMP, STOPS, STOPS_LINEAR, THEMES, fieldUniforms, hexLin, life, programs, quad, stopsFrom, target, texture } from './field.js';
 
-const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook } = life;
+const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook, ticker, keep } = life;
 
 export { RAMP, THEMES };
 export const CELL = 9;
 export const DEFAULTS = {
   theme: 'dark', colors: STOPS, density: 1, gain: 1.4, saturation: 1, speed: 1, scale: 1, cell: CELL, calm: 0.14, dim: 1,
-  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null, adapt: true,
+  ramp: RAMP, font: 'JetBrains Mono', fps: 30, clock: null, paused: false, field: true, transparent: false, onFrame: null, onDrawn: null, adapt: true,
 };
 export const MASK_MODES = { off: 0, covering: 1, revealing: 2, covered: 3 };
 
-const FIELD_FS = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uTimePrev;
-uniform float uFade;
-uniform vec2 uAspect;
-uniform vec3 uStops[${MAX_STOPS}];
-uniform float uStopCount;
-uniform float uInk;
-uniform vec3 uTint;
-uniform float uTintMix;
-uniform float uDensity;
-uniform float uScale;
+const FIELD_FS = `${FIELD_HEAD}
 uniform float uCalm;
-#define FIELD_DENSITY uDensity
-#define FIELD_STOPS ${MAX_STOPS}
-#define FIELD_STOP_COUNT uStopCount
-${FIELD_GLSL}
 void main() {
-  vec2 p = (vUv - 0.5) * uAspect / uScale;
-  vec4 wave = flow(p);
-  if (uFade > 0.0) wave = mix(wave, fieldFlow(p, uTimePrev), uFade); // passing over a restart (fieldClock)
+  vec4 wave = fieldAt(vUv);
   float calm = uCalm > 0.0 ? 1.0 - smoothstep(1.0 - uCalm, 1.0, vUv.y) : 1.0;
   gl_FragColor = vec4(wave.rgb * calm, clamp(wave.a * calm * uInk, 0.0, 1.0));
 }`;
@@ -140,7 +125,8 @@ void main() {
 export function backdrop(canvas, options = {}) {
   options = options || {};
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background), weight = theme.weight;
-  let dirty = true, stopped = false, gpu = null;
+  let stopped = false, frames = null;
+  const touch = () => { if (frames) frames.touch(); };
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
   const hold = claim(canvas, { antialias: false, alpha: !!options.transparent, premultipliedAlpha: true, depth: false, powerPreference: 'low-power' });
   const { gl, alpha } = hold;
@@ -166,16 +152,13 @@ export function backdrop(canvas, options = {}) {
     uploadAtlas();
   }
   function uploadAtlas() {
+    const gpu = held && held.gpu;
     if (!gpu) return;
     gl.bindTexture(gl.TEXTURE_2D, gpu.atlas);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    dirty = true;
+    touch();
   }
   // The face is drawn once it has loaded (a face not loaded yet draws in the fallback).
   function loadFont() {
@@ -185,33 +168,18 @@ export function backdrop(canvas, options = {}) {
   }
 
   // Everything on the GPU, built at the start and again when a lost context comes back.
-  function build() {
-    gpu = null;
-    if (!gl || gl.isContextLost()) return;
-    const made = [];
-    try {
-      const make = (fs) => { const p = program(gl, fs); made.push(p); return p; };
-      const field = make(FIELD_FS), ascii = make(ASCII_FS);
-      gpu = { field, ascii, buffer: quad(gl), atlas: gl.createTexture(), target: gl.createTexture(), fbo: gl.createFramebuffer() };
-    } catch (e) {
-      for (const p of made) gl.deleteProgram(p.p);
-      console.warn('@atem-lab/kit: the backdrop could not draw, the background shows instead.', e);
-      return;
-    }
-    cols = rows = cellNow = 0;
-    uploadAtlas();
-    dirty = true;
-  }
-  function free() {
-    if (!gpu || gl.isContextLost()) { gpu = null; return; }
+  let held = null;
+  held = keep(canvas, hold, 'the backdrop', () => {
+    const [field, ascii] = programs(gl, [FIELD_FS, ASCII_FS]);
+    return { field, ascii, buffer: quad(gl), atlas: texture(gl), target: texture(gl, false), fbo: gl.createFramebuffer() };
+  }, (gpu) => {
     gl.deleteProgram(gpu.field.p); gl.deleteProgram(gpu.ascii.p);
     gl.deleteBuffer(gpu.buffer); gl.deleteTexture(gpu.atlas); gl.deleteTexture(gpu.target); gl.deleteFramebuffer(gpu.fbo);
-    gpu = null;
-  }
-  const lost = (e) => { e.preventDefault(); gpu = null; };
-  const restored = () => { hold.restored(); if (!stopped) build(); };
-  canvas.addEventListener('webglcontextlost', lost);
-  canvas.addEventListener('webglcontextrestored', restored);
+  }, () => {
+    cols = rows = cellNow = 0;
+    uploadAtlas();
+    touch();
+  });
 
   function apply(next, first = false) {
     // An option set to undefined is its default.
@@ -238,7 +206,7 @@ export function backdrop(canvas, options = {}) {
       if (face) loadFont();
     }
     if ('dim' in next) eased.dimAt(o.dim);
-    dirty = true;
+    touch();
   }
 
   // The canvas follows its CSS box at 1–2 canvas px per CSS px, measured each frame (the layout a frame needs anyway).
@@ -248,22 +216,15 @@ export function backdrop(canvas, options = {}) {
   const cellPx = () => Math.max(1, o.cell * pace.fine);
   function resize() {
     const { w, h, changed } = sizeCanvas(canvas, pace.fine);
-    if (changed) dirty = true;
+    if (changed) touch();
+    const gpu = held.gpu;
     if (!gpu) return;
     // The field's target: one texel per cell.
     const cell = cellPx(), c = Math.ceil(w / cell), r = Math.ceil(h / cell);
     if (c !== cols || r !== rows || cell !== cellNow) {
       cols = c; rows = r; cellNow = cell;
-      gl.bindTexture(gl.TEXTURE_2D, gpu.target);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gpu.target, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      dirty = true;
+      target(gl, gpu.target, gpu.fbo, cols, rows);
+      touch();
     }
   }
 
@@ -272,6 +233,7 @@ export function backdrop(canvas, options = {}) {
   // (and the mask) whatever the time.
   let blank = false;
   function render(t) {
+    const gpu = held.gpu;
     if (!gpu) return;
     const { field, ascii } = gpu;
     const w = canvas.width, h = canvas.height, light = o.theme === 'light';
@@ -285,18 +247,7 @@ export function backdrop(canvas, options = {}) {
       gl.viewport(0, 0, cols, rows);
       gl.useProgram(field.p);
       gl.uniform2f(field.u.uUvScale, (cols * cellNow) / w, (rows * cellNow) / h);
-      const clock = fieldClock(t);
-      gl.uniform1f(field.u.uTime, clock.time);
-      gl.uniform1f(field.u.uTimePrev, clock.prev);
-      gl.uniform1f(field.u.uFade, clock.fade);
-      gl.uniform2f(field.u.uAspect, w / h, 1);
-      gl.uniform3fv(field.u.uStops, stops);
-      gl.uniform1f(field.u.uStopCount, stops.length / 3);
-      gl.uniform1f(field.u.uInk, o.ink ?? theme.ink);
-      gl.uniform3fv(field.u.uTint, tint.rgb);
-      gl.uniform1f(field.u.uTintMix, tint.mix);
-      gl.uniform1f(field.u.uDensity, o.density);
-      gl.uniform1f(field.u.uScale, o.scale);
+      fieldUniforms(gl, field.u, { t, w, h, stops, tint, density: o.density, scale: o.scale, ink: o.ink ?? theme.ink });
       gl.uniform1f(field.u.uCalm, o.calm);
       if (o.field) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
@@ -324,65 +275,52 @@ export function backdrop(canvas, options = {}) {
     gl.uniform1f(ascii.u.uOpaque, transparent ? 0 : 1);
     gl.uniform1f(ascii.u.uProgress, mask.progress);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (typeof o.onDrawn === 'function') hook(o.onDrawn, api);
   }
 
   apply(options, true);
-  build();
+  held.make();
 
-  let frameAt = performance.now();
   // Its own clock runs by speed as it goes, so a new speed changes how fast from now on, not where it is; it steps at
   // fps. An outside clock is used as it is (it keeps its own steps). Paused, it holds the last frame.
-  let flowed = 0, last = 0, raf = 0;
-  function tick() {
-    if (stopped) return;
-    const at = performance.now(), dt = at - frameAt;
-    frameAt = at;
-    if (pace.measure(dt, o)) dirty = true;
-    resize();
-    if (typeof o.onFrame === 'function') hook(o.onFrame, api, dt);
-    if (stopped) return;
-    if (eased.step(at)) dirty = true;
-    if (!o.paused) flowed += (dt / 1000) * o.speed;
-    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
-    const t = o.paused ? last : Number.isFinite(outside) ? outside : Math.floor(flowed * o.fps) / o.fps;
-    // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
-    const due = dirty || (t !== last && !(blank && dim.value === 0));
-    if (due && pace.may(at)) { last = t; dirty = false; pace.drawn(at, !!gpu); render(t); }
-    raf = requestAnimationFrame(tick);
-  }
-  raf = requestAnimationFrame(tick);
+  const spec = {
+    options: () => o, pace, eased, resize, render, api: null, start: 0,
+    speed: () => o.speed,
+    moment: (flowed) => Math.floor(flowed * o.fps) / o.fps,
+    still: () => blank && dim.value === 0,
+    onGpu: () => !!held.gpu,
+  };
+  frames = ticker(canvas, spec);
 
   const api = {
     /** Change any option; the rest keep theirs. */
     set(next) { apply(next || {}); },
     /** Lean the field to a colour (amount 0..1, eased; 1 when left out); null and 0 let go. */
-    setTint(color, amount) { eased.tintTo(color, amount); },
+    setTint(color, amount) { eased.tintTo(color, amount); frames.wake(); },
     /** How much shows, eased: 0 none, 1 all. */
-    setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; },
+    setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; frames.wake(); },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
-    frame(t) { if (!Number.isFinite(t)) return; resize(); last = t; dirty = false; render(t); },
+    frame(t) { if (Number.isFinite(t)) frames.draw(t); },
     /** Hide or show it cell by cell: 'off' | 'covering' | 'revealing' | 'covered', progress 0..1. */
     setMask(mode, progress = 0) {
       const m = MASK_MODES[mode] ?? 0;
       progress = Number.isFinite(progress) ? progress : 0;
-      if (m !== mask.mode || progress !== mask.progress) { mask.mode = m; mask.progress = progress; dirty = true; }
+      if (m !== mask.mode || progress !== mask.progress) { mask.mode = m; mask.progress = progress; touch(); }
     },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
-    get webgl() { return !!gpu; },
+    get webgl() { return !!held.gpu; },
     /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second (a machine that can't keep up). */
     get quality() { return pace.quality; },
     /** Stop drawing and free what it holds on the GPU. The canvas may get a new backdrop after. */
     stop() {
       if (stopped) return;
       stopped = true;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener('webglcontextlost', lost);
-      canvas.removeEventListener('webglcontextrestored', restored);
-      free();
-      hold.release();
+      frames.stop();
+      held.stop();
     },
   };
+  spec.api = api;
   return api;
 }
 
