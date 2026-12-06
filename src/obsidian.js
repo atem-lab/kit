@@ -7,6 +7,7 @@
 //   o.set({ speed: 0.3 });                           // change any option later
 //   o.setTint('#e8264f', 0.82);                      // lean to a colour, eased; setTint(null, 0) lets go
 //   o.setDim(0.5);                                   // how much shows, eased
+//   o.time; o.at(t);                                 // the field's time now; go on from a time (see pass.js)
 //   o.stop();                                        // stop drawing and free what it holds on the GPU
 //
 // Options (all optional; one set to undefined is its default):
@@ -35,7 +36,7 @@
 // and onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas
 // takes a new one after stop(), even after an ASCII backdrop; on a machine that can't keep up it draws at half the canvas
 // px, then at most 12 times a second (`quality`); and a canvas stopped out of the page lets go of its context. All of
-// that is field.js's `life`, which both backdrops are built of.
+// that is field.js's `life`, which every backdrop is built of.
 import { FIELD_GLSL, MAX_STOPS, PRINT_GLSL, STOPS, STOPS_LINEAR, THEMES, fieldClock, hexLin, life, program, quad, stopsFrom } from './field.js';
 
 const { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook } = life;
@@ -364,6 +365,10 @@ export function obsidian(canvas, options = {}) {
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; },
     /** Draw the frame at t seconds now (for a still, a test, or an outside loop with `paused`). */
     frame(t) { if (!Number.isFinite(t)) return; resize(); last = t; dirty = false; render(t); },
+    /** The field's time now, in seconds (to hand to another page or backdrop). */
+    get time() { return last || stepped; },
+    /** Its own clock goes on from t seconds (as another page or backdrop left the field). */
+    at(t) { if (!Number.isFinite(t)) return; flowed = stepped = t; steppedAt = performance.now(); dirty = true; },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!gpu; },

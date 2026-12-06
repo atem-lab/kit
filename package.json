@@ -1,7 +1,7 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.11.0",
-  "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian), the agent, the mark, tokens and fonts.",
+  "version": "0.12.0",
+  "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian, carve), the pass between pages, the agent, the mark, tokens and fonts.",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -34,6 +34,14 @@
     "./obsidian.js": {
       "types": "./src/obsidian.d.ts",
       "default": "./src/obsidian.js"
+    },
+    "./carve.js": {
+      "types": "./src/carve.d.ts",
+      "default": "./src/carve.js"
+    },
+    "./pass.js": {
+      "types": "./src/pass.d.ts",
+      "default": "./src/pass.js"
     },
     "./package.json": "./package.json"
   },

@@ -420,5 +420,5 @@ function defaulted(next, defaults) {
 // A hook that throws doesn't stop a backdrop: its error is reported, and the next frame comes.
 function hook(f, ...args) { try { f(...args); } catch (e) { setTimeout(() => { throw e; }); } }
 
-/** The parts both backdrops are built of (see above). */
+/** The parts the backdrops are built of (ascii, obsidian, carve; see above). */
 export const life = { claim, ground, easing, pacer, sizeCanvas, num, same, defaulted, hook };

@@ -47,6 +47,10 @@ export type Obsidian = {
   setTint(color: string | null, amount?: number): void;
   setDim(value: number): void;
   frame(t: number): void;
+  /** The field's time now, in seconds (to hand to another page or backdrop). */
+  readonly time: number;
+  /** Its own clock goes on from t seconds (as another page or backdrop left the field). */
+  at(t: number): void;
   readonly options: ObsidianOptions;
   /** Whether it draws with WebGL (false: the canvas shows the background). */
   readonly webgl: boolean;

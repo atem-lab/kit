@@ -21,7 +21,7 @@ const frames = async (n = 3) => {
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'obsidian']) {
+for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'obsidian', 'carve', 'pass']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { backdrop, THEMES } = await import('../src/backdrop.js');
@@ -999,6 +999,97 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
   for (const k of fonts) if (!css[k]) out.push(`no --atem-${k}`);
   return out.length ? out.join('; ') : true;
 });
+
+// Carve: glyphs in both themes; its stone is obsidian's to the pixel (so a page hands the field on without a seam);
+// a sweep ends where it said; the front reaches every corner; stop() takes away what it put in the page.
+{
+  const { carve } = await import('../src/carve.js');
+  const { obsidian } = await import('../src/obsidian.js');
+  const until = async (f, n = 200) => { for (let k = 0; k < n && !f(); k++) await frames(1); return f(); };
+  for (const theme of ['dark', 'light']) {
+    await check(`carve draws glyphs, ${theme}`, async () => {
+      const cv = fresh(), c = carve(cv, { theme, paused: true });
+      let share = 0, url = '';
+      for (const t of [31, 64, 100, 140]) { c.frame(t); const r = read(cv); share = away(r.data, rgb(THEMES[theme].background)); url = r.url; if (share > MIN) break; }
+      const webgl = c.webgl; c.stop(); cv.remove();
+      shots[`carve-${theme}.png`] = url.split(',')[1];
+      return webgl && share > MIN ? true : `webgl ${webgl}, glyphs on ${(share * 100).toFixed(2)}% of the picture`;
+    });
+  }
+  await check('carve: its stone is the obsidian backdrop, pixel for pixel', async () => {
+    const a = fresh(), b = fresh();
+    const c = carve(a, { face: 'stone', paused: true }), o = obsidian(b, { paused: true });
+    c.frame(64); const x = read(a).data; o.frame(64); const y = read(b).data;
+    c.stop(); o.stop(); a.remove(); b.remove();
+    let worst = 0;
+    for (let i = 0; i < x.length; i++) worst = Math.max(worst, Math.abs(x[i] - y[i]));
+    return away(y, [0, 0, 0]) > MIN && worst <= 1 ? true : `differs by up to ${worst} (light on ${(away(y, [0, 0, 0]) * 100).toFixed(2)}%)`;
+  });
+  await check('carve: a sweep ends at its face, with live followed', async () => {
+    const cv = fresh(), c = carve(cv, { face: 'stone', live: 0 });
+    let kept = false;
+    c.sweep({ x: 10, y: 10, to: 'glyphs', duration: 0.1 }).then(() => (kept = true));
+    await until(() => kept);
+    const one = c.options;
+    kept = false;
+    c.sweep({ to: 'stone', duration: 0.1 }).then(() => (kept = true));
+    await until(() => kept);
+    const two = c.options; c.stop(); cv.remove();
+    return one.face === 'glyphs' && one.live === 1 && two.face === 'stone' && two.live === 0 ? true : `after the sweeps: ${one.face} ${one.live}, ${two.face} ${two.live}`;
+  });
+  await check('carve: the front reaches the farthest corner by the end', async () => {
+    const cv = fresh(), c = carve(cv);
+    const W = cv.clientWidth, H = cv.clientHeight, r = c.front(5, 5, 1), r0 = c.front(5, 5, 0);
+    c.stop(); cv.remove();
+    return r >= Math.hypot(W - 5, H - 5) && r0 < r / 10 ? true : `radius ${r0} → ${r} for a corner ${Math.hypot(W - 5, H - 5)} away`;
+  });
+  await check('carve: its clock starts where it is told, and stop() takes its canvases out of the page', async () => {
+    const before = document.querySelectorAll('canvas').length;
+    const cv = fresh(), c = carve(cv, { start: 500 });
+    await frames(3);
+    const t = c.time, inside = document.querySelectorAll('canvas').length;
+    c.stop(); cv.remove();
+    const after = document.querySelectorAll('canvas').length;
+    return t >= 500 && t < 501 && inside === before + 3 && after === before ? true : `time ${t}; canvases ${before} → ${inside} → ${after}`;
+  });
+  await check('carve: a canvas goes on after it, and it after obsidian', async () => {
+    const cv = fresh();
+    const o = obsidian(cv, { paused: true }); o.frame(64); o.stop();
+    const c = carve(cv, { paused: true }); let share = 0;
+    for (const t of [31, 64, 100]) { c.frame(t); share = away(read(cv).data, [0, 0, 0]); if (share > MIN) break; }
+    const ok1 = c.webgl && share > MIN; c.stop();
+    const o2 = obsidian(cv, { paused: true }); o2.frame(64); const ok2 = o2.webgl && away(read(cv).data, [0, 0, 0]) > MIN; o2.stop(); cv.remove();
+    return ok1 && ok2 ? true : `carve after obsidian ${ok1}, obsidian after carve ${ok2}`;
+  });
+  await check('obsidian: time says its clock, at(t) goes on from t', async () => {
+    const cv = fresh(), o = obsidian(cv);
+    await frames(3);
+    o.at(321); await frames(3);
+    const t = o.time; o.stop(); cv.remove();
+    return t >= 321 && t < 322 ? true : `time ${t} after at(321)`;
+  });
+}
+
+// Pass: a click that opens elsewhere is left to the browser; a page reads where it came from once, and only its own.
+{
+  const { leave, arrive } = await import('../src/pass.js');
+  await check('pass: a modified click, another button or another site is left to the browser', async () => {
+    const a = document.createElement('a'); a.href = '/elsewhere/'; document.body.append(a);
+    const click = (init) => { const e = new MouseEvent('click', { bubbles: true, cancelable: true, ...init }); Object.defineProperty(e, 'target', { value: a }); return e; };
+    const out = [leave(click({ metaKey: true })), leave(click({ ctrlKey: true })), leave(click({ button: 1 })), leave(click({}), { href: 'https://example.com/' })];
+    a.remove();
+    return out.every((v) => v === false) ? true : `leave() took ${out}`;
+  });
+  await check('pass: arrive() reads the address once, takes it out, and not a stale one', async () => {
+    const was = location.href;
+    const put = (at) => history.replaceState(null, '', location.pathname + location.search + `#atem-pass=40,30,${innerWidth},${innerHeight},77,${at}`);
+    put(Date.now()); const one = arrive(), left = location.hash, two = arrive();
+    put(Date.now() - 60000); const three = arrive();
+    history.replaceState(null, '', location.pathname + location.search + '#talk'); const four = arrive(), kept = location.hash;
+    history.replaceState(null, '', was);
+    return one && one.x === 40 && one.y === 30 && one.time === 77 && left === '' && two === null && three === null && four === null && kept === '#talk' ? true : JSON.stringify([one, left, two, three, four, kept]);
+  });
+}
 
 // The playground (demo.html, `npm run demo`) loads without an error and draws every product's marks.
 await check('demo.html loads, without errors, with every mark', async () => {

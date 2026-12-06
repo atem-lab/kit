@@ -4,9 +4,11 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 | File | What |
 |---|---|
-| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers, and `life`: what both backdrops are built of (the GPU context's comings and goings, the background, the tint and dim, keeping up on a slow machine). The *what*, not how it's drawn. |
+| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers, and `life`: what every backdrop is built of (the GPU context's comings and goings, the background, the tint and dim, keeping up on a slow machine). The *what*, not how it's drawn. |
 | `src/backdrop.js` | **The ASCII backdrop** (`ascii`, also `backdrop`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
 | `src/obsidian.js` | **The obsidian backdrop** (`obsidian`): the field as the relief of a black, polished stone; only the ridges the light catches show. The same handle as the ASCII one. |
+| `src/carve.js` | **Carve** (`carve`): the field set in glyphs, made from the other two at once (obsidian's light, the ASCII forms); North Star's backdrop, and the sweep into it from the home page's obsidian. |
+| `src/pass.js` | **The pass** (`leave`, `arrive`, `reveal`): going from one page to the next as one movement, the field's time and the click handed on, the new page opening behind the sweep (a view transition between pages). |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Mona Sans; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
@@ -14,7 +16,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing) and link preview, drawn by `mark.js`. |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
-| `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, the agent's moods, every mark. |
+| `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, carve and its sweep, the agent's moods, every mark. |
 
 Plain ES modules and CSS with TypeScript declarations, no build and no dependencies: they run as they are in a
 browser and in a bundler.
@@ -83,7 +85,7 @@ reads only the ink; its own names start with `field` or `FIELD_`). `flow(p)` is 
 `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the time to draw
 and, for 30 s after each restart, the time before it to mix in. The two themes (`THEMES`: the page under it, how heavy
 the ink, the glyphs' weight) are in `field.js` too, and `backdrop.js` gives them on. So is `PRINT_GLSL` (the light
-theme's ink on paper, and linear light to sRGB), which both backdrops print with, and `life`, the parts both are built
+theme's ink on paper, and linear light to sRGB), which the backdrops print with, and `life`, the parts they are all built
 of, so they live alike on a canvas.
 
 ## Obsidian
@@ -97,6 +99,7 @@ import { obsidian } from '@atem-lab/kit/obsidian.js';
 
 const o = obsidian(canvas);                          // the defaults below
 o.set({ speed: 0.3 });  o.setTint('#e8264f', 0.82);  o.setDim(0.5);  o.frame(31);  o.stop();
+o.time;  o.at(120);                                  // the field's time now; its clock goes on from 120 s
 ```
 
 It takes `theme`, `background`, `colors`, `scale`, `calm`, `dim`, `clock`, `paused`, `onFrame` and `adapt` as the ASCII
@@ -120,6 +123,62 @@ canvas shows the background and `onFrame` still runs; a lost GPU context is rebu
 a new one after `stop()`, or after an ASCII backdrop (and an ASCII backdrop after it), the background it set following
 the theme; a canvas stopped out of the page lets go of its GPU context, and the next backdrop on it takes it back; a
 machine that can't keep up gets half the canvas px, then fewer draws (`quality`).
+
+## Carve
+
+The field set in glyphs, made from the other two backdrops at once: obsidian gives the light, the ASCII one the forms.
+Both draw on one clock out of sight (two canvases it puts in the page, hidden, and takes out at `stop()`), and carve reads
+them each step: a cell's value is the whole cell's light, eased over time (a glyph grows `. : - =` and fades the same
+way, it never pops) and smoothed with its neighbours (a lone bright cell melts into the ones round it); the glyph rises
+on a ramp that stops at `#`, as bright as it is heavy, in the field's colour.
+
+```js
+import { carve, SWEEP } from '@atem-lab/kit/carve.js';
+
+const c = carve(canvas);                             // North Star's: live 1, glyphs
+await c.sweep({ x, y, to: 'stone' });                // from a point, to the stone (obsidian as the home page has it) or back
+c.front(x, y, 0.5);                                  // how far the front is from (x, y) halfway through, in CSS px
+c.setDim(0.25);  c.time;  c.stop();
+```
+
+Options: `theme` (dark, light) · `cell` 9 (CSS px) · `live` 1 · `face` `'glyphs'` or `'stone'` · `start` 40 (the
+field's time to start at) · `dim` 1 · `paused`. `live` runs from the home page's calm (0: obsidian's pace, few muted
+forms) to North Star's own life (1: about twice the pace, the forms denser, the field's own colours); a sweep takes it
+along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change hides in it. A sweep (`SWEEP`) takes
+1.4 s, fast out and settling; its edge is cyan cells (`'squares'`), a ring of glyphs (`'wave'`) or the stone set in
+glyphs first (`'melt'`). Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
+take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs), 30 steps a second.
+It holds up as the others do, built of the same `life`: no WebGL, a lost context, a canvas out of the page.
+
+## The pass
+
+Going from one page to the next as one movement: the page left puts the click and the field's time in the next page's
+address (after `#atem-pass=`, never sent to a server; nothing is kept in the browser), and the page arriving takes it out
+at once, takes the field on from that time and sweeps from that point; where the browser moves between pages with a view
+transition (Chrome, Edge, Safari 18.2), the page left shows outside the front and the new page opens within it.
+
+```js
+// The page left, on a link's click (a modified click, another button or another site is left to the browser):
+link.addEventListener('click', (e) => leave(e, { time: field.time }));
+
+// The page arriving (before anything reads location.hash):
+const from = arrive();                               // { x, y, time } once, when it came by leave(); else null
+if (from) {
+  const c = carve(canvas, { start: from.time, face: 'stone', live: 0 });
+  // the sweep starts with the reveal, so the page opens behind the wave
+  reveal({ ...from, duration: SWEEP.duration, radius: (k) => c.front(from.x, from.y, k) }).then(() => c.sweep({ x: from.x, y: from.y, to: 'glyphs' }));
+}
+```
+
+Both pages need, in their CSS, `@view-transition { navigation: auto; }` and, for this move only (its view transition
+type is `atem-pass`), the browser's cross-fade off:
+`html:active-view-transition-type(atem-pass)::view-transition-old(root), html:active-view-transition-type(atem-pass)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }`;
+and in their
+`<head>`, before anything else, the classic script `HEAD` (pasted as it is: a module runs too late for the browser's
+event); it keeps the transition and holds the new page hidden, up to 2 s, until `reveal()` takes over.
+A move not made by `leave()` (the back button, a typed address) is left to the page and its own transition, if it has
+one (a type it gives its transitions is taken away for the sweep's); without view transitions between pages the page
+just loads, and still sweeps.
 
 ## The agent
 
@@ -187,19 +246,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.11.0
+npm install github:atem-lab/kit#v0.12.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.11.0        # in the site's repo: fetches the tag into /kit/v0.11.0/
+scripts/kit.sh v0.12.0        # in the site's repo: fetches the tag into /kit/v0.12.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.11.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.12.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.11.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.12.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -210,10 +269,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.11.0 && git push origin main v0.11.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.12.0 && git push origin main v0.12.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.11.0`, on atem-lab.com `scripts/kit.sh v0.11.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.12.0`, on atem-lab.com `scripts/kit.sh v0.12.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -248,6 +307,11 @@ meet another version's.
   and `onFrame`; it outlives an `onFrame` that throws; a slow flow steps as often as a fast one; the same options set
   every frame draw nothing new; it gives way when its frames come slow; at dim 0 time passing draws nothing; it has no
   depth buffer.
+- **Carve**: it draws glyphs in both themes; its stone is obsidian's to the pixel; a sweep ends at its face, `live`
+  following; the front reaches the farthest corner by the end; its clock starts at `start`, and `stop()` takes its
+  hidden canvases out of the page; a canvas takes it after obsidian, and obsidian after it. Obsidian's `time` says its clock and `at(t)` goes on from t.
+- **The pass**: a modified click, another button or another site is left to the browser; `arrive()` reads the
+  address once and takes it out, and not a stale one or another hash.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a
   transparent canvas the page; with no field nothing is lit.
 - **The fonts**: the name and labels wait for their face; Mona Sans fetches its Latin Extended file only for a letter
