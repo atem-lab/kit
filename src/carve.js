@@ -13,8 +13,6 @@
 // Options (all optional; one set to undefined is its default):
 //   theme       'dark' | 'light'                                                                             'dark'
 //   cell        a glyph's cell in CSS px                                                                         9
-//   square      a sweep's square at its edge, in CSS px: finer than the glyphs on a narrow screen, so a phone
-//               gets as many as a wide one (from half a cell at 500 px wide and less to a whole cell at 1000)    auto
 //   live        0 … 1: how far from the home page's calm (0: obsidian's pace, few muted forms) to North Star's
 //               own life (1: twice the pace, the forms denser, the field's own colours)                          1
 //   face        what shows: 'glyphs' or 'stone' (the obsidian as it is on the home page)                   'glyphs'
@@ -37,15 +35,15 @@ import { PRINT_GLSL, RAMP, THEMES, hexLin, life, program, quad } from './field.j
 
 const { claim, ground, easing, sizeCanvas, num, defaulted } = life;
 
-const DEFAULTS = { theme: 'dark', cell: 9, square: undefined, live: 1, face: 'glyphs', start: 40, dim: 1, paused: false };
+const DEFAULTS = { theme: 'dark', cell: 9, live: 1, face: 'glyphs', start: 40, dim: 1, paused: false };
 // The two ends of `live`: the home page's calm and North Star's own life. speed: the field's clock; density: the ASCII
 // forms'; body, shine: how much the forms and the light weigh; low: where a glyph starts; gain: its brightness; vivid:
 // how much of the colour's grey is taken out (toward the field's own hue).
 const CALM = { speed: 0.57, density: 1, body: 2.6, shine: 1.5, low: 0.06, gain: 1, vivid: 0 };
 const LIVE = { speed: 1.3, density: 1.55, body: 6, shine: 1.5, low: 0.018, gain: 1.45, vivid: 1 };
-/** A sweep's defaults: 1.4 s, the cyan cells at its edge. */
-export const SWEEP = { duration: 1.4, edge: 'squares' };
-const EDGES = { squares: 0, wave: 1, melt: 2 };
+/** A sweep's defaults: 1.4 s, a ring of glyphs at its edge (the wave). */
+export const SWEEP = { duration: 1.4, edge: 'wave' };
+const EDGES = { wave: 1, melt: 2 };
 const FPS = 30;
 // A sweep goes on by the frames it is drawn in, at most this much of its time each (ms): a slow frame slows it a moment
 // rather than makes it jump (the page's reveal keeps step, see pass.js).
@@ -89,7 +87,7 @@ void main() {
 // Every canvas px: the cell's glyph; in a sweep, the stone ahead of its front.
 const SHOW_FS = `${HEAD}
 uniform sampler2D uCells, uObs, uGlyphs;
-uniform float uMode, uProg, uInv, uLow, uGain, uEdgeMode, uDim, uSquare;
+uniform float uMode, uProg, uInv, uLow, uGain, uEdgeMode, uDim;
 uniform vec2 uOrigin;
 uniform vec3 uEdge;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -107,19 +105,16 @@ void main() {
   vec3 hue = c0.rgb * c0.rgb, stone = texture2D(uObs, p / uRes).rgb;
   float ring = 0.0, k = 1.0;
   if (uMode > 0.5) {
-    // How far the front has to go to this cell (or square, finer, for the squares' edge): 0 … 1 from the point to the
-    // farthest corner, its line wavering a little.
-    float size = uEdgeMode < 0.5 ? uSquare : uCell;
-    vec2 unit = floor(p / size), cc = (unit + 0.5) * size / uRes, asp = vec2(uRes.x / uRes.y, 1.0), d = (cc - uOrigin) * asp;
+    // How far the front has to go to this cell: 0 … 1 from the point to the farthest corner, its line wavering a little.
+    vec2 cc = (cell + 0.5) * uCell / uRes, asp = vec2(uRes.x / uRes.y, 1.0), d = (cc - uOrigin) * asp;
     float far = max(max(length(uOrigin * asp), length((vec2(1.0, 0.0) - uOrigin) * asp)), max(length((vec2(0.0, 1.0) - uOrigin) * asp), length((vec2(1.0) - uOrigin) * asp)));
     float th = length(d) / far;
     th += (vn(vec2(atan(d.y, d.x) * 2.2, 3.0)) - 0.5) * 0.05 * smoothstep(0.0, 0.2, th);
     th += (vn(cc * asp * 9.0) - 0.5) * 0.035;
     // k > 0: the glyphs' side (behind the front; ahead of it, going back to the stone).
-    if (uEdgeMode < 0.5) k = uProg * 1.12 - (th * 0.92 + hash(unit) * 0.08);
-    else k = uProg * 1.32 - (th + 0.04);
-    if (uInv > 0.5) k = -k + (uEdgeMode < 0.5 ? 0.012 : 0.0);
-    if (uEdgeMode > 0.5 && uEdgeMode < 1.5 && k > 0.0) {
+    k = uProg * 1.32 - (th + 0.04);
+    if (uInv > 0.5) k = -k;
+    if (uEdgeMode < 1.5 && k > 0.0) {
       // Wave: a ring of glyphs, at its heaviest at the front, settling into the field behind it.
       ring = exp(-k / 0.06) + 0.35 * exp(-pow((k - 0.14) / 0.035, 2.0));
       v = max(v, min(ring, 1.0) * 0.98);
@@ -141,8 +136,7 @@ void main() {
   vec3 col = toSrgb(carved);
   if (uMode > 1.5) col = stone;
   else if (uMode > 0.5) {
-    if (uEdgeMode < 0.5) col = k > 0.012 ? col : k > 0.0 ? toSrgb(uEdge) : stone;
-    else if (k <= 0.0) col = stone * (1.0 - 0.9 * exp(k / (uEdgeMode < 1.5 ? 0.05 : 0.03)));
+    if (k <= 0.0) col = stone * (1.0 - 0.9 * exp(k / (uEdgeMode < 1.5 ? 0.05 : 0.03)));
     // (ahead of the front the stone darkens, so the glyphs come out of the dark rather than cut the stone)
   }
   gl_FragColor = vec4(mix(toSrgb(paper), col, uDim), 1.0);
@@ -158,7 +152,6 @@ export function carve(canvas, options = {}) {
     Object.assign(o, defaulted(next, DEFAULTS));
     if (o.theme !== 'light') o.theme = 'dark';
     o.cell = num(o.cell, 3, DEFAULTS.cell);
-    o.square = num(o.square, 2, undefined);
     o.live = Math.min(1, num(o.live, 0, DEFAULTS.live));
     if (o.face !== 'stone') o.face = 'glyphs';
     o.dim = num(o.dim, 0, DEFAULTS.dim);
@@ -275,8 +268,6 @@ export function carve(canvas, options = {}) {
     gl.uniform1f(x.uProg, progress); gl.uniform1f(x.uInv, sweep && sweep.to === 'stone' ? 1 : 0);
     gl.uniform2f(x.uOrigin, sweep ? sweep.origin[0] : 0.5, sweep ? sweep.origin[1] : 0.5);
     gl.uniform1f(x.uEdgeMode, sweep ? EDGES[sweep.edge] : 0);
-    const cw = canvas.clientWidth, square = o.square ?? o.cell * Math.min(1, Math.max(0.5, cw / 1000));
-    gl.uniform1f(x.uSquare, Math.max(1, Math.round(square * dpr)));
     gl.uniform1f(x.uLow, s.low); gl.uniform1f(x.uGain, s.gain); gl.uniform1f(x.uDim, eased.dim.value);
     gl.uniform3fv(x.uEdge, hexLin(o.theme === 'light' ? '#0095ad' : '#2de2e6'));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -327,7 +318,7 @@ export function carve(canvas, options = {}) {
     frame(t) { if (!Number.isFinite(t)) return; last = t; dirty = false; render(t, true); },
     /**
      * Sweep from a point (x, y: CSS px in the canvas) to the stone or the glyphs: a promise kept when it is there.
-     * duration (s) and edge ('squares' | 'wave' | 'melt') as SWEEP; live follows the wave to 0 (stone) or 1 (glyphs)
+     * duration (s) and edge ('wave' | 'melt') as SWEEP; live follows the wave to 0 (stone) or 1 (glyphs)
      * unless follow is false. A sweep under way gives way to a new one (its promise is kept then). step(k), if given, is
      * told the share of its time gone (0..1) each frame it is drawn in, and 1 at its end however it ends: a page's reveal
      * keeps step with it so (pass.js's seek).
@@ -352,7 +343,8 @@ export function carve(canvas, options = {}) {
     front(x, y, k) {
       const W = canvas.clientWidth, H = canvas.clientHeight;
       const far = Math.max(Math.hypot(x, y), Math.hypot(W - x, y), Math.hypot(x, H - y), Math.hypot(W - x, H - y));
-      return Math.max(0, (ease(k) * 1.12 / 0.92 + 0.05) * far);
+      // The wave's front (k > 0 where uProg * 1.32 > th + 0.04), a little ahead for its wavering line.
+      return Math.max(0, (ease(k) * 1.32 - 0.04 + 0.03) * far);
     },
     /** The field's time now, in seconds (to hand to another page, as `start`). */
     get time() { return last; },

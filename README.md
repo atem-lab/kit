@@ -145,9 +145,8 @@ Options: `theme` (dark, light) · `cell` 9 (CSS px) · `live` 1 · `face` `'glyp
 field's time to start at) · `dim` 1 · `paused`. `live` runs from the home page's calm (0: obsidian's pace, few muted
 forms) to North Star's own life (1: about twice the pace, the forms denser, the field's own colours); a sweep takes it
 along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change hides in it. A sweep (`SWEEP`) takes
-1.4 s, fast out and settling; its edge is cyan cells (`'squares'`), a ring of glyphs (`'wave'`) or the stone set in
-glyphs first (`'melt'`); the squares are `square` CSS px (by default half a cell on a phone, a whole cell from 1000 px
-wide). A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
+1.4 s, fast out and settling, from the point out in a circle; its edge is a ring of glyphs (`'wave'`) or the stone set in
+glyphs first (`'melt'`). A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
 it; between the field's steps only the glyphs are drawn again. `step(k)` is told each frame where it is, and 1 at its
 end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and the new page opens with the wave. Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
 take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs), 30 steps a second.
@@ -276,19 +275,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.13.0
+npm install github:atem-lab/kit#v0.14.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.13.0        # in the site's repo: fetches the tag into /kit/v0.13.0/
+scripts/kit.sh v0.14.0        # in the site's repo: fetches the tag into /kit/v0.14.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.13.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.14.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.13.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.14.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -299,10 +298,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.13.0 && git push origin main v0.13.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.14.0 && git push origin main v0.14.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.13.0`, on atem-lab.com `scripts/kit.sh v0.13.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.14.0`, on atem-lab.com `scripts/kit.sh v0.14.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

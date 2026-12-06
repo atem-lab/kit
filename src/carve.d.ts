@@ -1,14 +1,12 @@
 import type { Theme } from './field.js';
-/** A sweep's defaults: 1.4 s, the cyan cells at its edge. */
+/** A sweep's defaults: 1.4 s, a ring of glyphs at its edge (the wave). */
 export const SWEEP: { duration: number; edge: CarveEdge };
-export type CarveEdge = 'squares' | 'wave' | 'melt';
+export type CarveEdge = 'wave' | 'melt';
 export type CarveOptions = {
   /** dark: glyphs on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;
   /** A glyph's cell in CSS px. Default 9. */
   cell?: number;
-  /** A sweep's square at its edge in CSS px. Default: half a cell at 500 px wide or less, a whole cell from 1000 px. */
-  square?: number;
   /** 0 … 1: from the home page's calm (obsidian's pace, few muted forms) to North Star's own life (twice the pace, denser, the field's own colours). Default 1. */
   live?: number;
   /** What shows: the glyphs, or the stone (the obsidian as on the home page). Default 'glyphs'. */

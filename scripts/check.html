@@ -1093,6 +1093,12 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const two = c.options; c.stop(); cv.remove();
     return one.face === 'glyphs' && one.live === 1 && two.face === 'stone' && two.live === 0 ? true : `after the sweeps: ${one.face} ${one.live}, ${two.face} ${two.live}`;
   });
+  // No squares at a sweep's edge any more (the user, 2026-12-06): the wave, a ring of glyphs, is the default.
+  await check('carve: a sweep\'s edge is the wave; there are no squares', async () => {
+    const { SWEEP } = await import('../src/carve.js');
+    const cv = fresh(), c = carve(cv), opts = c.options; c.stop(); cv.remove();
+    return SWEEP.edge === 'wave' && !('square' in opts) ? true : `SWEEP.edge ${SWEEP.edge}, square option ${'square' in opts}`;
+  });
   await check('carve: the front reaches the farthest corner by the end', async () => {
     const cv = fresh(), c = carve(cv);
     const W = cv.clientWidth, H = cv.clientHeight, r = c.front(5, 5, 1), r0 = c.front(5, 5, 0);
