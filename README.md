@@ -194,6 +194,29 @@ An agent of its own (North Star's mascot, with its moods) builds on the same par
 `projector(spin, tilt)` (turned and tilted, as seen), `shade(x, y, z)` (how bright), `glyphIndex(b)` (which glyph) and
 `nearEye(x, y, eye)` (the clear margin round an eye).
 
+### Molten: the agent in obsidian
+
+The same agent (its size, eyes and moods) as a perfectly round black mirror: its whole surface flows in soft bands
+that bend the light (they never change the outline), the light parts into three colours where it glints, and the rim
+has a faint sheen of the field's colours. It is the agent's skin for ATEM's pages, as the glyph sphere is North
+Star's: each takes the look of its page's backdrop. Given a picture of the world round it, that is what it mirrors.
+
+```js
+import { molten, drawMolten, mirror } from '@atem-lab/kit/molten.js';
+
+const w = mirror();                                   // a small copy of the backdrop, taken as it draws
+obsidian(bg, { onFrame: () => w.take(bg) });
+const m = molten(canvas, { world: w });               // a living one, mirroring it
+m.set({ mood: 'talking' });                           // as agent()'s; its bands flow faster as it thinks
+drawMolten(ctx, 620, t, { glad: true, world: picture, worldStamp: frameNo });   // one frame
+```
+
+It draws with WebGL into one canvas of its own (one for the page) and then onto yours; without WebGL it draws the glyph
+agent. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its copies). A backdrop
+can't be mirrored by its canvas alone: a WebGL canvas reads back blank once its frame is on screen, so `mirror()`'s
+`take()` is called from the backdrop's `onFrame` hook and copies at the end of that frame's task, once the backdrop has
+drawn (the ASCII backdrop and obsidian have the hook; carve not yet, so a mirror of it keeps its last copy).
+
 ## The mark
 
 A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:

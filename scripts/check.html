@@ -21,7 +21,7 @@ const frames = async (n = 3) => {
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'obsidian', 'carve', 'pass']) {
+for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { backdrop, THEMES } = await import('../src/backdrop.js');
@@ -239,6 +239,62 @@ await check('agent: in a box that is not square', async () => {
   for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const w = x1 - x0, h = y1 - y0, centre = (x0 + x1) / 2 / cv.width;
   return cv.width === 2 * cv.height && Math.abs(w - h) < h * 0.15 && Math.abs(centre - 0.5) < 0.05 ? true : `canvas ${cv.width}×${cv.height}, drawn ${w}×${h} at ${centre.toFixed(2)}`;
+});
+
+// Molten, in each theme: round, its eyes white, its body dark (a stone, not a glow).
+for (const theme of ['dark', 'light']) {
+  await check(`molten draws, ${theme}`, async () => {
+    const { drawMolten } = await import('../src/molten.js');
+    const cv = document.createElement('canvas'); cv.width = cv.height = 310;
+    drawMolten(cv.getContext('2d'), 310, 12, { theme, look: [0, 0] });
+    const page = document.createElement('canvas'); page.width = page.height = 310;
+    const x = page.getContext('2d');
+    x.fillStyle = theme === 'dark' ? '#000' : '#f3f3f3'; x.fillRect(0, 0, 310, 310); x.drawImage(cv, 0, 0);
+    const { data, url } = read(page);
+    shots[`molten-${theme}.png`] = url.split(',')[1];
+    const at = (px, py) => { const i = (py * 310 + px) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+    // The left eye (x 0.5 − 0.3 × 0.395, a little above the middle) white; the body under the eyes dark; a corner the page.
+    const eye = at(Math.round(155 - 0.3 * 0.3952 * 310), Math.round(155 - 0.049 * 0.3952 * 310));
+    const body = at(155, Math.round(155 + 0.5 * 0.3952 * 310));
+    const corner = at(4, 4), paper = theme === 'dark' ? 0 : 243;
+    const ok = eye.every((v) => v > 230) && Math.max(...body) < 120 && corner.every((v) => Math.abs(v - paper) < 4);
+    return ok ? true : `eye ${eye}, body ${body}, corner ${corner}`;
+  });
+}
+// It mirrors the world it is given, and the same picture isn't sent again while the stamp holds.
+await check('molten: mirrors its world, and keeps a picture while worldStamp holds', async () => {
+  const { drawMolten } = await import('../src/molten.js');
+  const draw = (state) => { const c = document.createElement('canvas'); c.width = c.height = 200; drawMolten(c.getContext('2d'), 200, 3, state); return c.getContext('2d').getImageData(0, 0, 200, 200).data; };
+  const world = document.createElement('canvas'); world.width = 64; world.height = 40;
+  const wx = world.getContext('2d'); wx.fillStyle = '#ffffff'; wx.fillRect(0, 0, 64, 40);
+  const bare = draw({}), lit = draw({ world, worldStamp: 1 });
+  let brighter = 0; for (let i = 0; i < bare.length; i += 4) brighter += lit[i] - bare[i];
+  const protos = [WebGLRenderingContext.prototype, window.WebGL2RenderingContext && WebGL2RenderingContext.prototype].filter(Boolean);
+  const was = protos.map((p) => p.texImage2D); let sent = 0;
+  protos.forEach((p, i) => { p.texImage2D = function (...a) { if (a.at(-1) === world) sent++; return was[i].apply(this, a); }; });
+  try { draw({ world, worldStamp: 1 }); draw({ world, worldStamp: 1 }); draw({ world, worldStamp: 2 }); } finally { protos.forEach((p, i) => { p.texImage2D = was[i]; }); }
+  return brighter > 200 * 200 * 2 && sent === 1 ? true : `a white world brightened it by ${brighter}; sent ${sent} times for stamps 1, 1, 2`;
+});
+// A mirror of a backdrop: taken in its onFrame hook it holds the picture (the canvas itself reads back blank later).
+await check('molten: mirror() copies a backdrop as it draws', async () => {
+  const { mirror } = await import('../src/molten.js'), { obsidian } = await import('../src/obsidian.js');
+  const w = mirror(64, 40), cv = fresh(), o = obsidian(cv, { onFrame: () => w.take(cv) });
+  await frames(4); o.stop(); cv.remove();
+  const d = w.canvas.getContext('2d').getImageData(0, 0, 64, 40).data;
+  let lit = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
+  return w.stamp >= 1 && (lit > 0 || !o.webgl) ? true : `stamp ${w.stamp}, lit ${lit} of ${64 * 40}`;
+});
+// A living one in a box that isn't square sits in its middle, round, and takes a mood.
+await check('molten: in a box that is not square', async () => {
+  const { molten } = await import('../src/molten.js');
+  const cv = document.createElement('canvas'); cv.style.cssText = 'display:block;width:300px;height:150px'; document.body.append(cv);
+  const m = molten(cv, { mood: 'thinking' }); await frames(3);
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  m.set({ mood: 'glad' }); m.stop(); cv.remove();
+  let x0 = cv.width, x1 = 0, y0 = cv.height, y1 = 0;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const w = x1 - x0, h = y1 - y0, centre = (x0 + x1) / 2 / cv.width;
+  return cv.width === 2 * cv.height && Math.abs(w - h) < h * 0.1 && Math.abs(centre - 0.5) < 0.03 ? true : `canvas ${cv.width}×${cv.height}, drawn ${w}×${h} at ${centre.toFixed(2)}`;
 });
 
 const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };

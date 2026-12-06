@@ -31,6 +31,10 @@
       "types": "./src/agent.d.ts",
       "default": "./src/agent.js"
     },
+    "./molten.js": {
+      "types": "./src/molten.d.ts",
+      "default": "./src/molten.js"
+    },
     "./obsidian.js": {
       "types": "./src/obsidian.d.ts",
       "default": "./src/obsidian.js"

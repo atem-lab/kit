@@ -27,7 +27,7 @@
   <a class="name" data-of="ns" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">North Star</span></a>
   <a class="name" data-of="orrery" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">orrery</span></a>
 </header>
-<div class="stage"><canvas class="orb"></canvas><div id="marks"></div></div>
+<div class="stage"><canvas class="orb"></canvas><canvas class="orb molten"></canvas><div id="marks"></div></div>
 <div class="panel" id="panel">
   <div class="row" data-k="look"><button data-v="ascii" class="on">ASCII</button><button data-v="obsidian">obsidian</button><button data-v="carve">carve</button></div>
   <div class="row" data-k="sweep"><button data-v="stone">carve: sweep to the stone</button><button data-v="glyphs">to the glyphs</button></div>
@@ -47,11 +47,13 @@
 </div>
 <script type="module">
 // The kit's playground: every ASCII backdrop option live, the code for what's chosen, obsidian (the other way to draw the
-// field, on the same canvas), carve and its sweep, the agent and every product's mark.
+// field, on the same canvas), carve and its sweep, the agent (glyphs and molten, which mirrors the backdrop) and every
+// product's mark.
 import { backdrop, DEFAULTS, THEMES } from './src/backdrop.js';
 import { obsidian } from './src/obsidian.js';
 import { carve } from './src/carve.js';
 import { agent } from './src/agent.js';
+import { molten, mirror } from './src/molten.js';
 import * as mark from './src/mark.js';
 import { products } from './src/tokens.js';
 
@@ -60,8 +62,11 @@ document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeUR
 
 const RIBBONS = { atem: null, ns: products.ns.ramp, orrery: products.orrery.ramp, grey: ['#ffffff', '#8a8a8a'] };
 const canvas = document.querySelector('canvas.field');
-let field = backdrop(canvas), look = 'ascii';
+// What molten mirrors: the backdrop, copied as it draws (carve has no onFrame yet: it keeps the last copy).
+const world = mirror(), taking = { onFrame: () => world.take(canvas) };
+let field = backdrop(canvas, taking), look = 'ascii';
 const orb = agent(document.querySelector('canvas.orb'));
+const stone = molten(document.querySelector('canvas.orb.molten'), { world });
 const chosen = {};
 const panel = document.getElementById('panel');
 function show() {
@@ -79,9 +84,9 @@ panel.addEventListener('click', (e) => {
   if (k === 'look') {
     // The same canvas: the one drawing stops, the other starts with what is chosen.
     field.stop(); look = v;
-    field = v === 'ascii' ? backdrop(canvas, chosen) : v === 'carve' ? carve(canvas, { theme: chosen.theme, cell: chosen.cell }) : obsidian(canvas, chosen);
+    field = v === 'ascii' ? backdrop(canvas, { ...chosen, ...taking }) : v === 'carve' ? carve(canvas, { theme: chosen.theme, cell: chosen.cell }) : obsidian(canvas, { ...chosen, ...taking });
   } else if (k === 'theme') {
-    document.body.dataset.theme = v; orb.set({ theme: v });
+    document.body.dataset.theme = v; orb.set({ theme: v }); stone.set({ theme: v });
     if (v === 'dark') delete chosen.theme; else chosen.theme = v;
     delete chosen.ink;
     const ink = panel.querySelector('[data-k=ink]'); ink.value = THEMES[v].ink; ink.nextElementSibling.textContent = ink.value;
@@ -90,7 +95,7 @@ panel.addEventListener('click', (e) => {
     const c = RIBBONS[v];
     field.set({ colors: c || DEFAULTS.colors });
     if (c) chosen.colors = c; else delete chosen.colors;
-  } else if (k === 'mood') orb.set({ mood: v });
+  } else if (k === 'mood') { orb.set({ mood: v }); stone.set({ mood: v }); }
   else if (k === 'sweep') {
     // A sweep from the button, on carve (started if another look is on).
     if (look !== 'carve') { field.stop(); look = 'carve'; field = carve(canvas, { theme: chosen.theme, cell: chosen.cell, face: v === 'stone' ? 'glyphs' : 'stone', live: v === 'stone' ? 1 : 0 }); panel.querySelectorAll('[data-k=look] button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'carve')); }
