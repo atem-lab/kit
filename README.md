@@ -146,7 +146,10 @@ field's time to start at) · `dim` 1 · `paused`. `live` runs from the home page
 forms) to North Star's own life (1: about twice the pace, the forms denser, the field's own colours); a sweep takes it
 along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change hides in it. A sweep (`SWEEP`) takes
 1.4 s, fast out and settling; its edge is cyan cells (`'squares'`), a ring of glyphs (`'wave'`) or the stone set in
-glyphs first (`'melt'`). Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
+glyphs first (`'melt'`); the squares are `square` CSS px (by default half a cell on a phone, a whole cell from 1000 px
+wide). A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
+it; between the field's steps only the glyphs are drawn again. `step(k)` is told each frame where it is, and 1 at its
+end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and the new page opens with the wave. Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
 take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs), 30 steps a second.
 It holds up as the others do, built of the same `life`: no WebGL, a lost context, a canvas out of the page.
 
@@ -166,7 +169,8 @@ const from = arrive();                               // { x, y, time } once, whe
 if (from) {
   const c = carve(canvas, { start: from.time, face: 'stone', live: 0 });
   // the sweep starts with the reveal, so the page opens behind the wave
-  reveal({ ...from, duration: SWEEP.duration, radius: (k) => c.front(from.x, from.y, k) }).then(() => c.sweep({ x: from.x, y: from.y, to: 'glyphs' }));
+  reveal({ ...from, duration: SWEEP.duration, radius: (k) => c.front(from.x, from.y, k) })
+    .then((r) => c.sweep({ x: from.x, y: from.y, to: 'glyphs', step: r && r.seek }));   // the page keeps step with the wave
 }
 ```
 
@@ -175,7 +179,10 @@ type is `atem-pass`), the browser's cross-fade off:
 `html:active-view-transition-type(atem-pass)::view-transition-old(root), html:active-view-transition-type(atem-pass)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }`;
 and in their
 `<head>`, before anything else, the classic script `HEAD` (pasted as it is: a module runs too late for the browser's
-event); it keeps the transition and holds the new page hidden, up to 2 s, until `reveal()` takes over.
+event); it keeps the transition and holds the new page hidden, up to 4 s (4 s again from `arrive()`), until `reveal()`
+takes over. Put the `atem-pass` rules after the page's own transition rules, and give a `#atem-pass=` move none of the
+page's own types. `reveal()` resolves with `{ seek }`: `seek(k)` holds the new page's circle at k of its time (1 ends
+it); told nothing for 250 ms, it goes on by the clock.
 A move not made by `leave()` (the back button, a typed address) is left to the page and its own transition, if it has
 one (a type it gives its transitions is taken away for the sweep's); without view transitions between pages the page
 just loads, and still sweeps.
@@ -269,19 +276,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.12.1
+npm install github:atem-lab/kit#v0.13.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.12.1        # in the site's repo: fetches the tag into /kit/v0.12.1/
+scripts/kit.sh v0.13.0        # in the site's repo: fetches the tag into /kit/v0.13.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.12.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.13.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.12.1/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.13.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -292,10 +299,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.12.1 && git push origin main v0.12.1`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.13.0 && git push origin main v0.13.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.12.1`, on atem-lab.com `scripts/kit.sh v0.12.1` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.13.0`, on atem-lab.com `scripts/kit.sh v0.13.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

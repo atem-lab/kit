@@ -1117,6 +1117,33 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const o2 = obsidian(cv, { paused: true }); o2.frame(64); const ok2 = o2.webgl && away(read(cv).data, [0, 0, 0]) > MIN; o2.stop(); cv.remove();
     return ok1 && ok2 ? true : `carve after obsidian ${ok1}, obsidian after carve ${ok2}`;
   });
+  await check('carve: a sweep tells step its share each frame and 1 at its end; a slow frame slows it, never skips', async () => {
+    const cv = fresh(), c = carve(cv, { face: 'stone', live: 0 });
+    await frames(2);
+    const told = []; let kept = false;
+    c.sweep({ x: 10, y: 10, to: 'glyphs', duration: 1, step: (k) => told.push(k) }).then(() => (kept = true));
+    await frames(3);
+    const before = told.at(-1) ?? 0; await sleep(400); // no frame for 400 ms (frames are pumped by hand here)
+    await frames(1);
+    const jump = told.at(-1) - before;
+    c.sweep({ to: 'stone', duration: 5 }); // the first gives way: told 1
+    await until(() => kept);
+    c.stop(); cv.remove();
+    const rising = told.every((k, i) => i === 0 || k >= told[i - 1]);
+    return rising && told.at(-1) === 1 && jump > 0 && jump <= 0.06 ? true : `told ${told.map((k) => k.toFixed(3)).join(' ')}; the slow frame moved it ${jump}`;
+  });
+  await check('carve: between the field\'s steps a sweep draws only the glyphs again', async () => {
+    const cv = fresh(), c = carve(cv, { face: 'stone', paused: true });
+    await frames(3);
+    let uploads = 0;
+    const protos = [WebGLRenderingContext.prototype, window.WebGL2RenderingContext && WebGL2RenderingContext.prototype].filter(Boolean);
+    const was = protos.map((p) => p.texImage2D);
+    protos.forEach((p, i) => { p.texImage2D = function (...a) { if (a.at(-1) instanceof HTMLCanvasElement) uploads++; return was[i].apply(this, a); }; });
+    let drawn = 0;
+    try { c.sweep({ x: 10, y: 10, duration: 0.5, step: () => drawn++ }); await frames(6); } finally { protos.forEach((p, i) => { p.texImage2D = was[i]; }); }
+    c.stop(); cv.remove();
+    return drawn >= 4 && uploads === 0 ? true : `${drawn} frames of the sweep uploaded the field ${uploads} times`;
+  });
   await check('obsidian: time says its clock, at(t) goes on from t', async () => {
     const cv = fresh(), o = obsidian(cv);
     await frames(3);
@@ -1135,6 +1162,18 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const out = [leave(click({ metaKey: true })), leave(click({ ctrlKey: true })), leave(click({ button: 1 })), leave(click({}), { href: 'https://example.com/' })];
     a.remove();
     return out.every((v) => v === false) ? true : `leave() took ${out}`;
+  });
+  await check('pass: reveal() keeps step with seek(k), and goes on by the clock when told nothing', async () => {
+    const { reveal } = await import('../src/pass.js');
+    // A transition standing in for the browser's (a real one never gets ready under headless Chrome's virtual time).
+    window.atemReveal = { ready: Promise.resolve(), types: new Set() };
+    const r = await reveal({ x: 10, y: 10, duration: 1, radius: (k) => k * 1000 });
+    const anim = document.getAnimations().find((a) => a.effect && a.effect.pseudoElement === '::view-transition-new(root)');
+    if (!r || !anim) return `reveal gave ${r}, animation ${anim}`;
+    r.seek(0.5); const at = anim.currentTime, paused = anim.playState;
+    await sleep(400); const later = anim.playState, on = anim.currentTime; // (its clock may stand still in this runner)
+    r.seek(1); const end = anim.playState; anim.cancel();
+    return Math.abs(at - 500) < 1 && paused === 'paused' && later === 'running' && end === 'finished' ? true : `seek(0.5): ${at} ${paused}; after 400 ms ${later} ${on}; seek(1): ${end}`;
   });
   await check('pass: arrive() reads the address once, takes it out, and not a stale one', async () => {
     const was = location.href;

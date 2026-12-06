@@ -13,13 +13,17 @@
 //   const from = arrive();                           // { x, y, time } when it came by leave(), or null
 //   if (from) { const c = carve(canvas, { start: from.time, face: 'stone', live: 0 });
 //               reveal({ duration: SWEEP.duration, radius: (k) => c.front(from.x, from.y, k), ...from })
-//                 .then(() => c.sweep({ x: from.x, y: from.y, to: 'glyphs' })); }
+//                 .then((r) => c.sweep({ x: from.x, y: from.y, to: 'glyphs', step: r && r.seek })); }
+// (step: the reveal goes on with the sweep's frames, so a slow frame holds both and neither runs ahead.)
 //
 // Both pages need CSS, and a classic script in their <head> (HEAD below: a module runs too late for the browser's
-// event). The script keeps the transition the browser starts and holds the new page hidden (up to 2 s) until reveal()
-// takes over; the CSS turns on transitions between pages and the browser's own cross-fade off for this move (its type,
-// atem-pass; the page's other moves keep theirs):
+// event). The script keeps the transition the browser starts and holds the new page hidden (up to 4 s, and 4 s again from
+// arrive()) until reveal() takes over; the CSS turns on transitions between pages and the browser's own cross-fade and
+// resizing off for this move (its type, atem-pass; the page's other moves keep theirs). Put it after any rule of the
+// page's own for transitions between pages, and give the page's own types only to a move without #atem-pass= in the
+// address (else its slide, say, runs until this module has loaded):
 //   @view-transition { navigation: auto; }
+//   html:active-view-transition-type(atem-pass)::view-transition-group(root) { animation: none; }
 //   html:active-view-transition-type(atem-pass)::view-transition-old(root),
 //   html:active-view-transition-type(atem-pass)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 // A move between them not made by leave() (the back button, a typed address) is left to the page: its own transition,
@@ -30,9 +34,10 @@
 // when (ms), each a number.
 const KEY = 'atem-pass', FRESH_MS = 10000;
 /** The classic script each page has in its <head>, before anything else (as it is: it is not run from here). */
-export const HEAD = "addEventListener('pagereveal',function(e){var v=e.viewTransition;window.atemReveal=v||null;if(v&&location.hash.indexOf('#atem-pass=')===0){v.types&&v.types.add('atem-pass');v.ready.then(function(){window.atemHold=document.documentElement.animate([{clipPath:'circle(0px at 50% 50%)'},{clipPath:'circle(0px at 50% 50%)'}],{duration:2000,pseudoElement:'::view-transition-new(root)'})},function(){})}},{once:true})";
-// The browser's own cross-fade off, for this move only (its type, atem-pass); the page's other moves keep theirs.
-const STYLE = 'html:active-view-transition-type(atem-pass)::view-transition-old(root),html:active-view-transition-type(atem-pass)::view-transition-new(root){animation:none;mix-blend-mode:normal}';
+export const HEAD = "addEventListener('pagereveal',function(e){var v=e.viewTransition;window.atemReveal=v||null;if(v&&location.hash.indexOf('#atem-pass=')===0){v.types&&v.types.add('atem-pass');v.ready.then(function(){window.atemHold=document.documentElement.animate([{clipPath:'circle(0px at 50% 50%)'},{clipPath:'circle(0px at 50% 50%)'}],{duration:4000,pseudoElement:'::view-transition-new(root)'})},function(){})}},{once:true})";
+// The browser's own cross-fade off, and its resizing of the page (a phone's address bar shown again on the new page),
+// for this move only (its type, atem-pass); the page's other moves keep theirs.
+const STYLE = 'html:active-view-transition-type(atem-pass)::view-transition-group(root){animation:none}html:active-view-transition-type(atem-pass)::view-transition-old(root),html:active-view-transition-type(atem-pass)::view-transition-new(root){animation:none;mix-blend-mode:normal}';
 
 // The rule above, in the page (it should be in the page's CSS too, for a transition starting before this module runs).
 function addStyle() {
@@ -80,8 +85,9 @@ export function arrive() {
   // A stale one lets go of the hold the <head> script put on the page (if it did).
   if (!ok) { if (record) revealed().then((vt) => vt && vt.ready.then(unhold, () => {})); return null; }
   // The browser's transition is this move's from now (no cross-fade, no type of the page's own), and the new page stays
-  // hidden until reveal() runs, however long the page takes to call it (a module it loads first, say).
-  revealed().then((vt) => { if (vt) { own(vt); vt.ready.then(() => { if (!window.atemHold) window.atemHold = hide(); }, () => {}); } });
+  // hidden until reveal() runs: 4 s from now (the page is running; a slow phone may have taken most of the <head>
+  // script's 4 s to get here).
+  revealed().then((vt) => { if (vt) { own(vt); vt.ready.then(() => { if (window.atemHold) window.atemHold.currentTime = 0; else window.atemHold = hide(); }, () => {}); } });
   // The same point of the window if it changed size meanwhile.
   const sx = record.w ? innerWidth / record.w : 1, sy = record.h ? innerHeight / record.h : 1;
   return { x: record.x * sx, y: record.y * sy, time: Number.isFinite(record.time) ? record.time : null };
@@ -93,8 +99,8 @@ function revealed() {
   if (window.atemReveal !== undefined || !('onpagereveal' in window)) return Promise.resolve(window.atemReveal || null);
   return new Promise((r) => addEventListener('pagereveal', (e) => r(e.viewTransition || null), { once: true }));
 }
-// The new page hidden (a circle of nothing) for up to 2 s, as the <head> script does when it runs first.
-function hide() { return document.documentElement.animate([{ clipPath: 'circle(0px at 50% 50%)' }, { clipPath: 'circle(0px at 50% 50%)' }], { duration: 2000, pseudoElement: '::view-transition-new(root)' }); }
+// The new page hidden (a circle of nothing) for up to 4 s, as the <head> script does when it runs first.
+function hide() { return document.documentElement.animate([{ clipPath: 'circle(0px at 50% 50%)' }, { clipPath: 'circle(0px at 50% 50%)' }], { duration: 4000, pseudoElement: '::view-transition-new(root)' }); }
 // This move is the sweep's: a type the page gives its own transitions (a slide, say) is taken away, and its own given.
 function own(vt) { addStyle(); if (vt.types && vt.types.clear) { vt.types.clear(); vt.types.add('atem-pass'); } }
 // The hold on the new page, let go once the reveal runs.
@@ -103,8 +109,10 @@ function unhold() { if (window.atemHold) { window.atemHold.cancel(); window.atem
 /**
  * The page left shows outside the wave, the new page within it: the browser's transition runs `duration` seconds, the
  * new page clipped to a circle round (x, y) whose radius, when k of the time has gone (0..1), is radius(k) in CSS px
- * (carve's front(x, y, k)). A promise kept as it starts (start the sweep then, so the two keep step); without a transition,
- * at once (the page is simply there).
+ * (carve's front(x, y, k)). A promise kept as it starts (start the sweep then, so the two keep step), with { seek }:
+ * seek(k) puts the reveal at k of its time (1: done), for the sweep to call each frame it draws (carve's sweep({ step })),
+ * so the two go on together however the frames come; told nothing for a quarter of a second, it goes on by the clock from
+ * where it is. Without a transition, kept at once with nothing (the page is simply there).
  */
 export function reveal({ x, y, duration, radius }) {
   return revealed().then((vt) => {
@@ -118,7 +126,16 @@ function run(vt, { x, y, duration, radius }) {
   const n = 24, frames = [];
   for (let i = 0; i <= n; i++) frames.push({ clipPath: `circle(${radius(i / n).toFixed(1)}px at ${x}px ${y}px)`, offset: i / n });
   return vt.ready.then(() => {
-    document.documentElement.animate(frames, { duration: duration * 1000, easing: 'linear', fill: 'forwards', pseudoElement: '::view-transition-new(root)' });
+    const ms = duration * 1000, anim = document.documentElement.animate(frames, { duration: ms, easing: 'linear', fill: 'forwards', pseudoElement: '::view-transition-new(root)' });
     unhold();
+    let watch = 0;
+    const seek = (k) => {
+      clearTimeout(watch);
+      if (anim.playState === 'finished') return;
+      if (!(k < 1)) { anim.finish(); return; }
+      anim.pause(); anim.currentTime = Math.max(0, k) * ms;
+      watch = setTimeout(() => anim.play(), 250);
+    };
+    return { seek };
   }, () => {});
 }
