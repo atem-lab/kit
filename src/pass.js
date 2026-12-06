@@ -79,6 +79,9 @@ export function arrive() {
   const ok = record && Number.isFinite(record.at) && Math.abs(Date.now() - record.at) < FRESH_MS && Number.isFinite(record.x) && Number.isFinite(record.y);
   // A stale one lets go of the hold the <head> script put on the page (if it did).
   if (!ok) { if (record) revealed().then((vt) => vt && vt.ready.then(unhold, () => {})); return null; }
+  // The browser's transition is this move's from now (no cross-fade, no type of the page's own), and the new page stays
+  // hidden until reveal() runs, however long the page takes to call it (a module it loads first, say).
+  revealed().then((vt) => { if (vt) { own(vt); vt.ready.then(() => { if (!window.atemHold) window.atemHold = hide(); }, () => {}); } });
   // The same point of the window if it changed size meanwhile.
   const sx = record.w ? innerWidth / record.w : 1, sy = record.h ? innerHeight / record.h : 1;
   return { x: record.x * sx, y: record.y * sy, time: Number.isFinite(record.time) ? record.time : null };
@@ -90,7 +93,11 @@ function revealed() {
   if (window.atemReveal !== undefined || !('onpagereveal' in window)) return Promise.resolve(window.atemReveal || null);
   return new Promise((r) => addEventListener('pagereveal', (e) => r(e.viewTransition || null), { once: true }));
 }
-// The hold the <head> script put on the new page, let go once the reveal runs.
+// The new page hidden (a circle of nothing) for up to 2 s, as the <head> script does when it runs first.
+function hide() { return document.documentElement.animate([{ clipPath: 'circle(0px at 50% 50%)' }, { clipPath: 'circle(0px at 50% 50%)' }], { duration: 2000, pseudoElement: '::view-transition-new(root)' }); }
+// This move is the sweep's: a type the page gives its own transitions (a slide, say) is taken away, and its own given.
+function own(vt) { addStyle(); if (vt.types && vt.types.clear) { vt.types.clear(); vt.types.add('atem-pass'); } }
+// The hold on the new page, let go once the reveal runs.
 function unhold() { if (window.atemHold) { window.atemHold.cancel(); window.atemHold = null; } }
 
 /**
@@ -107,9 +114,7 @@ export function reveal({ x, y, duration, radius }) {
   });
 }
 function run(vt, { x, y, duration, radius }) {
-  addStyle();
-  // This move is the sweep's: a type the page gives its own transitions (a slide, say) is taken away, and its own given.
-  if (vt.types && vt.types.clear) { vt.types.clear(); vt.types.add('atem-pass'); }
+  own(vt);
   const n = 24, frames = [];
   for (let i = 0; i <= n; i++) frames.push({ clipPath: `circle(${radius(i / n).toFixed(1)}px at ${x}px ${y}px)`, offset: i / n });
   return vt.ready.then(() => {
