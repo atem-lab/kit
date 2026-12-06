@@ -166,7 +166,7 @@ along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change
 in glyphs first (`'melt'`). A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
 it; between the field's steps only the glyphs are drawn again. `step(k)` is told each frame where it is, and 1 at its
 end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and the new page opens with the wave. Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
-take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs), 30 steps a second.
+take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs, all in its one WebGL context), 30 steps a second.
 It holds up as the others do, built of the same `life`: no WebGL, a lost context (the two it is drawn from are built
 again with it), a canvas out of the page. Its programs (its own and the two backdrops', eight) are compiled side by
 side as theirs are; a sweep asked for before they are done waits for them (its time starts with its first frame), and
@@ -297,19 +297,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.14.1
+npm install github:atem-lab/kit#v0.15.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.14.1        # in the site's repo: fetches the tag into /kit/v0.14.1/
+scripts/kit.sh v0.15.0        # in the site's repo: fetches the tag into /kit/v0.15.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.14.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.15.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.14.1/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.15.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -320,10 +320,10 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.14.1 && git push origin main v0.14.1`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.15.0 && git push origin main v0.15.0`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.14.1`, on atem-lab.com `scripts/kit.sh v0.14.1` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.15.0`, on atem-lab.com `scripts/kit.sh v0.15.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

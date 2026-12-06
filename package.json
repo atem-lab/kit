@@ -1,6 +1,6 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian, carve), the pass between pages, the agent, the mark, tokens and fonts.",
   "type": "module",
   "sideEffects": [
