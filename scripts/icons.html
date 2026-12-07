@@ -6,7 +6,7 @@ import * as mark from '../src/mark.js';
 try {
 // Without a canvas filter the colour cursor's waves would quietly come out unblurred: no icons rather than wrong ones.
 if (!('filter' in CanvasRenderingContext2D.prototype)) throw new Error('no canvas filter: the colour cursors would be unblurred');
-await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+await Promise.all(['520 20px "Plus Jakarta Sans"', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const out = {};
 const png = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c.toDataURL('image/png').split(',')[1]; };
 for (const p of Object.keys(mark.products)) {

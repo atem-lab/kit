@@ -16,6 +16,6 @@
   --atem-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --atem-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   --atem-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
-  --atem-display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; /* the name too: at 900, font-stretch 125 %, in capitals (name.css) */
+  --atem-display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; /* the name is Plus Jakarta Sans (name.css) */
 }
 /* The cursor's blink is name.css's (name-blink), as tokens.js's `blink` says it. */

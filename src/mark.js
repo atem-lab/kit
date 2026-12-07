@@ -83,15 +83,28 @@ export function icon(ctx, px, { product = 'atem', variant = 'solid', mode = 'fav
   ctx.restore();
 }
 
-// The name, as the site sets it: ATEM in Mona Sans at its heaviest and widest; for a product, ATEM and an upright bar
-// in the name's ink, then the product's label in its own face and colour; then the cursor, 0.52 × 1.04 of the mono size m. Alone, ATEM is as tall
-// as the cursor (1.04 m) and the cursor stands on its baseline, as the home page's slab does; so that a box 1.04 m tall
-// with `base` at 0.86 m holds either, ATEM alone sits 0.18 m below `base`. With a product ATEM shares the label's
+// The name, as the site sets it: ATEM in Plus Jakarta Sans at 520, each letter spaced by hand; for a product, ATEM and an upright bar
+// in the name's ink, then the product's label in its own face and colour; then the cursor, 0.52 × 1.04 of the mono size m. Alone, ATEM's size is
+// 1.04 m and its cursor, 0.43 × 0.86 of that (a little taller than the capitals, 0.745), stands on its baseline, as the
+// home page's slab does; so that a box 1.04 m tall with `base` at 0.86 m holds either, ATEM alone sits 0.18 m below `base`. With a product ATEM shares the label's
 // baseline, at the size whose capitals stand as tall as the label's.
-// Capitals: Mona Sans 0.729 em, JetBrains Mono 0.741 em, Major Mono Display 0.711 em (of 0.9 m).
-const ATEM = 'ATEM', ATEM_ALONE = 1.04, ATEM_WITH = { mono: 0.741 / 0.729, major: (0.9 * 0.711) / 0.729 }, ATEM_TRACK = -0.04;
-const BAR = { gap: 0.32, w: 0.09 }, ATEM_LEFT = 0.007; // the A's foot reaches 0.007 em left of the pen: started that far in
-const atemFont = (s) => `900 expanded ${s}px "Mona Sans"`;
+// Capitals: Plus Jakarta Sans 0.745 em, JetBrains Mono 0.741 em, Major Mono Display 0.711 em (of 0.9 m).
+// The space after each letter, in em of ATEM's size: the name's -0.045, and A–T -0.110, T–E +0.015, E–M -0.010 more
+// (chosen by eye on the home page, 2026-12-07). name.css says the same (.lab, .atem-a, .atem-t, .atem-e).
+const ATEM = 'ATEM', ATEM_ALONE = 1.04, ALONE_CURSOR = { w: 0.43, h: 0.86 }, ATEM_WITH = { mono: 0.741 / 0.745, major: (0.9 * 0.711) / 0.745 };
+export const ATEM_SPACING = Object.freeze([-0.155, -0.03, -0.055, -0.045]);
+/** ATEM in HTML with its letters spaced as here (name.css): inside `.lab`, or with name.css's classes anywhere. */
+export const ATEM_HTML = '<span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M';
+const BAR = { gap: 0.32, w: 0.09 };
+const atemFont = (s) => `520 ${s}px "Plus Jakarta Sans"`;
+// Where each letter of ATEM starts, and the width with the space after M, at size s, in the context's font (set to
+// atemFont(s), letter spacing 0): each letter's own advance and the spacing after it, no kerning (name.css turns it
+// off: the spacing is all of it).
+function atemPlaces(ctx, s) {
+  const xs = []; let x = 0;
+  for (let i = 0; i < ATEM.length; i++) { xs.push(x); x += ctx.measureText(ATEM[i]).width + ATEM_SPACING[i] * s; }
+  return { xs, width: x };
+}
 const atemSize = (m, product) => (product === 'atem' ? ATEM_ALONE : ATEM_WITH[products[product].face]) * m;
 const productFont = (p, m) => (products[p].face === 'major' ? `400 ${0.9 * m}px "Major Mono Display"` : `400 ${m}px "JetBrains Mono"`);
 const productSpacing = (p, m) => (products[p].face === 'major' ? '0px' : `${-0.045 * m}px`);
@@ -103,11 +116,10 @@ function layout(ctx, m, product) {
 function measure(ctx, m, product) {
   const s = atemSize(m, product);
   ctx.font = atemFont(s);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${ATEM_TRACK * s}px`;
-  const atemW = ctx.measureText(ATEM).width + ATEM_LEFT * s;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  const atemW = atemPlaces(ctx, s).width;
   let cx = atemW;
-  if (product === 'atem') return { atemW, cursorX: cx + 0.12 * s, width: cx + 0.12 * s + 0.52 * m };
+  if (product === 'atem') return { atemW, cursorX: cx + 0.12 * s, width: cx + (0.12 + ALONE_CURSOR.w) * s };
   cx += (2 * BAR.gap + BAR.w) * m;
   ctx.font = productFont(product, m);
   if ('letterSpacing' in ctx) ctx.letterSpacing = productSpacing(product, m);
@@ -119,8 +131,9 @@ function measure(ctx, m, product) {
 /** The name's width at mono size m. */
 export const wordWidth = (ctx, { m, product = 'atem' }) => layout(ctx, m, product).width;
 /**
- * The name, its baseline at `base`. Returns its width. The cursor's top is 0.86 m above the baseline and its foot
- * 0.18 m below: a canvas `wordWidth` wide and 1.04 m tall, with base 0.86 m, holds the name exactly.
+ * The name, its baseline at `base`. Returns its width. With a product the cursor's top is 0.86 m above the baseline and
+ * its foot 0.18 m below; ATEM alone stands 0.18 m below `base`, its cursor on its baseline: a canvas `wordWidth` wide
+ * and 1.04 m tall, with base 0.86 m, holds the name.
  * variant 'colour' is the logo for files: the favicon's cursor after the name.
  */
 export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid', on = true, light = false }) {
@@ -129,10 +142,10 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
   ctx.save();
   const s = atemSize(m, product);
   ctx.font = atemFont(s);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${ATEM_TRACK * s}px`;
-  ctx.fillStyle = ink;
-  ctx.fillText(ATEM, x + ATEM_LEFT * s, product === 'atem' ? base + 0.18 * m : base);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.fillStyle = ink;
+  const y = product === 'atem' ? base + 0.18 * m : base;
+  atemPlaces(ctx, s).xs.forEach((ax, i) => ctx.fillText(ATEM[i], x + ax, y));
   if (product !== 'atem') {
     // The bar: upright, as tall as the cursor, in ATEM's ink; the product's colour starts after it.
     ctx.fillRect(x + L.atemW + BAR.gap * m, base - 0.86 * m, BAR.w * m, 1.04 * m);
@@ -141,7 +154,8 @@ export function word(ctx, { m, x = 0, base, product = 'atem', variant = 'solid',
     ctx.fillStyle = toneInk; ctx.fillText(P.label, x + L.atemW + (2 * BAR.gap + BAR.w) * m, base);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
-  const cx = x + L.cursorX, top = base - 0.86 * m, w = 0.52 * m, h = 1.04 * m;
+  const alone = product === 'atem' ? atemSize(m, product) : 0;
+  const cx = x + L.cursorX, w = alone ? ALONE_CURSOR.w * alone : 0.52 * m, h = alone ? ALONE_CURSOR.h * alone : 1.04 * m, top = alone ? base + 0.18 * m - h : base - 0.86 * m;
   if (variant === 'colour') favIn(ctx, cx, top, w, h, product);
   else if (on) { ctx.fillStyle = toneInk; ctx.fillRect(cx, top, w, h); }
   ctx.restore();

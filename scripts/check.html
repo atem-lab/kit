@@ -65,7 +65,7 @@ const { backdrop, THEMES } = await import('../src/backdrop.js');
 const { STOPS, hexLin, stopsFrom } = await import('../src/field.js');
 const mark = await import('../src/mark.js');
 const { drawAgent } = await import('../src/agent.js');
-await Promise.all(['900 20px "Mona Sans"', '500 20px "JetBrains Mono"', '700 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
+await Promise.all(['520 20px "Plus Jakarta Sans"', '900 20px "Mona Sans"', '500 20px "JetBrains Mono"', '700 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
 
 // Read a canvas back: the share of pixels away from a colour, and the picture.
 const read = (cv) => {
@@ -401,8 +401,9 @@ for (const product of Object.keys(mark.products)) {
       return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
     };
     const ic = canvas(200, 200); mark.icon(ic, 200, { product, variant: 'fav', mode: 'bleed' });
-    const m = 50, wd = canvas(900, 60), cx = mark.wordWidth(wd, { m, product }) - 0.52 * m, x = Math.ceil(cx) - cx;
-    mark.word(wd, { m, x, base: 0.86 * m + 4, product, variant: 'colour' });
+    // A cursor 26 × 52 px: m 50 after a product; ATEM alone has a cursor 0.43 × 0.86 of its size (1.04 m), standing on its baseline.
+    const alone = product === 'atem', m = alone ? 52 / (0.86 * 1.04) : 50, wd = canvas(900, 80), cx = mark.wordWidth(wd, { m, product }) - 26, x = Math.ceil(cx) - cx;
+    mark.word(wd, { m, x, base: alone ? 56 - 0.18 * m : 0.86 * m + 4, product, variant: 'colour' });
     return differs(ic, 69, 38, 62, 124, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
   });
 }
@@ -486,6 +487,40 @@ await check('products: atem, ns, orrery, and name.css knows each by its key', as
     const face = P.face === 'major' ? 'Major Mono Display' : 'JetBrains Mono';
     if (of && !of.fontFamily.replace(/["']/g, '').startsWith(face)) out.push(`${key}: the label is in ${of.fontFamily}, not ${face}`);
     a.remove();
+  }
+  return out.length ? out.join('; ') : true;
+});
+// ATEM in HTML (name.css, the letters in ATEM_HTML's spans) and on a canvas (mark.js) are the same: in Plus Jakarta
+// Sans at 520, each letter where the other has it, the cursor as far along, for each product; and name.css's spacing
+// is ATEM_SPACING.
+await check('name: name.css and mark.js set ATEM alike', async () => {
+  await Promise.all(['520 40px "Plus Jakarta Sans"', '400 40px "JetBrains Mono"', '400 40px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+  const out = [], m = 40;
+  const sheet = new CSSStyleSheet(); sheet.replaceSync(await (await fetch('../src/name.css')).text());
+  const rule = (sel) => [...sheet.cssRules].find((r) => r.selectorText === sel);
+  const lab = rule('.name .lab');
+  if (!lab || lab.style.fontWeight !== '520' || !lab.style.fontFamily.startsWith("'Plus Jakarta Sans'") && !lab.style.fontFamily.startsWith('"Plus Jakarta Sans"')) out.push(`.name .lab is ${lab && lab.style.font}`);
+  const track = parseFloat(lab.style.letterSpacing);
+  if (Math.abs(track - mark.ATEM_SPACING[3]) > 1e-9) out.push(`.lab's spacing ${track}, ATEM_SPACING says ${mark.ATEM_SPACING[3]}`);
+  ['.atem-a', '.atem-t', '.atem-e'].forEach((sel, i) => { const r = rule(sel), v = r && parseFloat(r.style.letterSpacing); if (Math.abs(v - mark.ATEM_SPACING[i]) > 1e-9) out.push(`${sel} ${v}, ATEM_SPACING says ${mark.ATEM_SPACING[i]}`); });
+  for (const [key, P] of Object.entries(mark.products)) {
+    const a = document.createElement('a'); a.className = 'name'; a.style.cssText = `position:absolute;left:0;top:0;font-size:${m}px`;
+    if (P.label) a.dataset.of = key;
+    a.innerHTML = `<span class="lab">${mark.ATEM_HTML}</span><span class="slash"></span>` + (P.label ? '<span class="of"></span>' : '');
+    if (P.label) a.lastChild.textContent = P.label;
+    document.body.append(a);
+    const x0 = a.getBoundingClientRect().left, text = a.querySelector('.lab'), xs = [];
+    const w = document.createTreeWalker(text, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 1); xs.push(r.getBoundingClientRect().left - x0); }
+    const html = a.getBoundingClientRect().width;
+    a.remove();
+    const ctx = document.createElement('canvas').getContext('2d'), cw = mark.wordWidth(ctx, { m, product: key });
+    if (Math.abs(html - cw) > 1) out.push(`${key}: ${html.toFixed(2)} px in HTML, ${cw.toFixed(2)} on a canvas`);
+    // Each letter where the other has it: HTML's places against mark.js's, from the same measures.
+    const g = document.createElement('canvas').getContext('2d'), s = (key === 'atem' ? 1.04 : key === 'ns' ? 0.9946 : 0.8589) * m;
+    g.font = `520 ${s}px "Plus Jakarta Sans"`;
+    let add = 0;
+    'ATEM'.split('').forEach((ch, i) => { const x = add; add += g.measureText(ch).width + mark.ATEM_SPACING[i] * s; if (Math.abs(x - xs[i]) > 0.75) out.push(`${key}: ${ch} at ${xs[i].toFixed(2)} px in HTML, ${x.toFixed(2)} on a canvas`); });
   }
   return out.length ? out.join('; ') : true;
 });
@@ -746,8 +781,8 @@ await check('backdrop: the same options every frame draw nothing new', async () 
 });
 
 // Fonts: the name and labels wait for their face; text shows at once in a fallback with Inter's lines.
-await check('fonts: block for the name and labels, swap for Inter', () => {
-  const want = { 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap', 'Mona Sans': 'swap' };
+await check('fonts: block for the name and labels, swap for text', () => {
+  const want = { 'JetBrains Mono': 'block', 'Geist Mono': 'block', 'Major Mono Display': 'block', Inter: 'swap', 'Mona Sans': 'swap', 'Plus Jakarta Sans': 'block' };
   const got = {};
   for (const f of document.fonts) got[f.family.replace(/["']/g, '')] = f.display;
   const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${k} ${got[k]} (not ${v})`);
@@ -755,11 +790,11 @@ await check('fonts: block for the name and labels, swap for Inter', () => {
 });
 // A letter the Latin file has (Turkish ı, French œ) is drawn from it: the Latin Extended file isn't fetched for it.
 // In a page of its own, so no other check has fetched either file yet.
-await check('fonts: Mona Sans fetches the Latin Extended file only for letters it alone has', async () => {
+for (const [fam, wt] of [['Mona Sans', 900], ['Plus Jakarta Sans', 520]]) await check(`fonts: ${fam} fetches the Latin Extended file only for letters it alone has`, async () => {
   const frame = document.createElement('iframe');
   frame.srcdoc = `<link rel="stylesheet" href="${new URL('../src/fonts.css', location.href)}"><script>
-    const files = () => [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === 'Mona Sans').map((f) => f.status).join(' ');
-    document.fonts.load('900 20px "Mona Sans"', 'Atahan Kılıç, œuvre, Straße').then(() => { const a = files(); document.fonts.load('900 20px "Mona Sans"', 'ş').then(() => parent.postMessage({ fonts: [a, files()] }, '*')); });
+    const files = () => [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === '${fam}').map((f) => f.status).join(' ');
+    document.fonts.load('${wt} 20px "${fam}"', 'Atahan Kılıç, œuvre, Straße').then(() => { const a = files(); document.fonts.load('${wt} 20px "${fam}"', 'ş').then(() => parent.postMessage({ fonts: [a, files()] }, '*')); });
   <\/script>`;
   const got = new Promise((r) => addEventListener('message', function on(e) { if (e.data && e.data.fonts) { removeEventListener('message', on); r(e.data.fonts); } }));
   document.body.append(frame);

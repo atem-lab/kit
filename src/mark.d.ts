@@ -44,11 +44,15 @@ export type WordOptions = {
  * was there is cleared first. With no options: ATEM's favicon.
  */
 export function icon(ctx: Ctx, px: number, options?: IconOptions): void;
+/** The space after each of ATEM's letters (A, T, E, M), in em of its size: name.css's .lab, .atem-a, .atem-t, .atem-e. */
+export const ATEM_SPACING: readonly [number, number, number, number];
+/** ATEM in HTML with its letters in name.css's spans: put it in a `.lab`, or anywhere name.css applies. */
+export const ATEM_HTML: string;
 /** The name's width in px at mono size m, its cursor included. The context's font and spacing stay as they were. */
 export function wordWidth(ctx: Ctx, options: { m: number; product?: ProductKey }): number;
 /**
  * The name and its cursor, drawn over what is there (nothing is cleared). Returns its width. A canvas `wordWidth` wide
- * and 1.04 m tall, with base 0.86 m, holds it exactly. Its faces must be loaded first (fonts.css): Mona Sans, and for a
+ * and 1.04 m tall, with base 0.86 m, holds it exactly. Its faces must be loaded first (fonts.css): Plus Jakarta Sans, and for a
  * product JetBrains Mono or Major Mono Display.
  */
 export function word(ctx: Ctx, options: WordOptions): number;

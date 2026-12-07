@@ -23,9 +23,9 @@
 <body data-theme="dark">
 <canvas class="field"></canvas>
 <header>
-  <a class="name" href="#"><span class="lab">ATEM</span></a>
-  <a class="name" data-of="ns" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">North Star</span></a>
-  <a class="name" data-of="orrery" href="#"><span class="lab">ATEM</span><span class="slash"></span><span class="of">orrery</span></a>
+  <a class="name" href="#"><span class="lab" aria-hidden="true"><span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M</span></a>
+  <a class="name" data-of="ns" href="#"><span class="lab" aria-hidden="true"><span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M</span><span class="slash"></span><span class="of">North Star</span></a>
+  <a class="name" data-of="orrery" href="#"><span class="lab" aria-hidden="true"><span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M</span><span class="slash"></span><span class="of">orrery</span></a>
 </header>
 <div class="stage"><canvas class="orb"></canvas><canvas class="orb molten"></canvas><div id="marks"></div></div>
 <div class="panel" id="panel">
@@ -114,7 +114,7 @@ show();
 
 // Every product's mark. As icons: solid (blinking), as the touch and app icons draw it (the colour cursor, the favicon's
 // picture, on a black square), and the favicon alone. Then the name with each cursor: solid and colour.
-await Promise.all(['900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+await Promise.all(['520 20px "Plus Jakarta Sans"', '900 20px "Mona Sans"', '400 20px "JetBrains Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const dpr = Math.min(3, devicePixelRatio || 1), host = document.getElementById('marks'), all = [], S = 96, M = 32;
 const add = (line, k, p, v, w, h) => {
   const c = document.createElement('canvas');

@@ -2,7 +2,8 @@
    JetBrains Mono: code, labels, the cursor's metrics. Inter: text (with the features a browser turns on by itself,
    kern, liga, calt and the like; its fractions, numerators, denominators and tabular or proportional figures, which no
    page asks for, are left out of the file). Geist Mono: small labels.
-   Major Mono Display: Orrery's name. Mona Sans: the name (ATEM at 900, width 125 %), the home page's display and text (one variable face, width 75–125 %
+   Major Mono Display: Orrery's name. Plus Jakarta Sans: the name (ATEM at 520; one variable face, weight 200–800, Latin
+   and Latin Extended split as Mona Sans's). Mona Sans: the home page's display and text (one variable face, width 75–125 %
    and weight 200–900: font-stretch and font-weight reach every cut; Latin in one file, Latin Extended in another,
    fetched only when a page uses one of its letters; ı, Œ and œ are in the Latin file, so the other leaves them out).
    The name and the labels wait for their face (`block`: unseen for a moment rather than drawn in another and swapped).
@@ -17,4 +18,6 @@
 @font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono.woff2') format('woff2'); font-weight: 500; font-display: block; }
 @font-face { font-family: 'Mona Sans'; src: url('../fonts/mona-sans.woff2') format('woff2'); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Mona Sans'; src: url('../fonts/mona-sans-ext.woff2') format('woff2'); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('../fonts/plus-jakarta-sans.woff2') format('woff2'); font-weight: 200 800; font-display: block; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('../fonts/plus-jakarta-sans-ext.woff2') format('woff2'); font-weight: 200 800; font-display: block; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Major Mono Display'; src: url('../fonts/major-mono-display.woff2') format('woff2'); font-display: block; }

@@ -21,9 +21,9 @@ for (const [m, names] of Object.entries(exports)) {
 // What a page downloads: each module, and all the fonts, within a budget of bytes (raised on purpose, never by drift).
 const BUDGET = {
   'src/field.js': 41000, 'src/obsidian.js': 21500, 'src/backdrop.js': 20000, 'src/carve.js': 24000, 'src/molten.js': 17000,
-  'src/mark.js': 12500, 'src/pass.js': 10500, 'src/agent.js': 9500, 'src/tokens.js': 2000,
+  'src/mark.js': 13000, 'src/pass.js': 10500, 'src/agent.js': 9500, 'src/tokens.js': 2000,
 };
-const FONTS_BUDGET = 244000;
+const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files
 for (const [file, max] of Object.entries(BUDGET)) {
   const size = (await stat(join(root, file))).size;
   results[`bytes: ${file} within ${max}`] = size <= max ? true : `${size} bytes`;
