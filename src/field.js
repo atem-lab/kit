@@ -270,7 +270,8 @@ function uniforms(gl, p) {
 // Programs made side by side, on a context that can (KHR_parallel_shader_compile, `ext`): each compiled and linked now,
 // but nothing asked of them (asking whether a shader compiled waits for the compiler, which is what blocked the page)
 // until the driver says all are done (done(), which doesn't wait). finish() then gives them as programs() does: one
-// that failed throws, and none is left on the GPU; asked before they are done it waits for them. cancel() frees them.
+// that failed throws, and none is left on the GPU; asked before they are done it waits for them. cancel() frees them
+// once they are done.
 // list: [fragment shader, vertex shader (QUAD_VS when left out)] each.
 function compiling(gl, list, ext) {
   const jobs = list.map(([fs, vs = QUAD_VS]) => {
@@ -311,7 +312,16 @@ function compiling(gl, list, ext) {
         free(!made);
       }
     },
-    cancel: () => free(true),
+    // Freed once the driver is done with them: deleting a program it is still linking leaves the browser asking after it
+    // (a GL error logged each frame for a while, as when React makes and stops a backdrop at once in development).
+    cancel() {
+      const later = () => {
+        if (freed || gl.isContextLost()) return;
+        if (jobs.every((j) => gl.getProgramParameter(j.p, ext.COMPLETION_STATUS_KHR))) free(true);
+        else requestAnimationFrame(later);
+      };
+      later();
+    },
   };
 }
 

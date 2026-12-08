@@ -20,6 +20,16 @@
 //   start       the field's time to start at, in seconds (a page arriving from another hands it on)               40
 //   dim         how much shows, 0 none … 1 all                                                                    1
 //   paused      true: hold still; frame(t) draws a moment; settled, it asks for no frames                     false
+//   clock       () => seconds: the field's time from outside, used as it is (its own steps); null: its own    null
+//   onFrame     (carve, dt) => …, every animation frame before drawing (with or without WebGL)                null
+//   background  the page under it, any CSS colour; undefined: the theme's                                     theme's
+//   field       false: no field, only empty cells (a mask still covers with them)                             true
+//   transparent true: the page shows through where a mask leaves a cell open; set at creation                false
+//   adapt       false: always at full detail, however slow the frames come                                    true
+//   font        the glyphs' face, a font-family the page has loaded                              'JetBrains Mono'
+//
+// setMask(mode, progress): hide or show it cell by cell, as the ASCII backdrop does ('off' | 'covering' | 'revealing'
+// | 'covered', progress 0..1): North Star's loading curtain, a copy of the backdrop over the page.
 //
 // set({ start, fresh: true }): the glyphs start from that moment's own, not eased on from the last ones shown (a carve
 // made paused and started later; without fresh, as North Star's page does, they ease on).
@@ -39,7 +49,7 @@ import { obsidian } from './obsidian.js';
 import { ascii } from './ascii.js';
 import { PRINT_GLSL, RAMP, THEMES, engine, quad, target, texture } from './field.js';
 
-const { takeContext, canvasBackground, easing, sizeCanvas, cssBox, num, defaulted, frameLoop, gpuResources, hosted } = engine;
+const { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, gpuResources, hosted } = engine;
 
 // The host its two parts draw in (obsidian and the ASCII backdrop, made with the option [engine.hosted]: host): no canvas
 // of their own, no frames, no lifecycle. Their programs are made with carve's (host.shaders(), after carve's own, in its
@@ -77,7 +87,13 @@ void main() {
   };
 }
 
-const DEFAULTS = { theme: 'dark', cell: 9, live: 1, face: 'glyphs', start: 40, dim: 1, paused: false };
+const DEFAULTS = {
+  theme: 'dark', cell: 9, live: 1, face: 'glyphs', start: 40, dim: 1, paused: false,
+  clock: null, onFrame: null, background: undefined, field: true, transparent: false, adapt: true, font: 'JetBrains Mono',
+};
+const MASK_MODES = { off: 0, covering: 1, revealing: 2, covered: 3 };
+// What a set() of each option redraws: the field and the glyphs (a new picture), or nothing (it is read each frame).
+const READ_EACH_FRAME = ['clock', 'onFrame', 'adapt', 'paused', 'transparent'];
 // The two ends of `live`: the home page's calm and North Star's own life. speed: the field's clock; density: the ASCII
 // forms'; body, shine: how much the forms and the light weigh; low: where a glyph starts; gain: its brightness; vivid:
 // how much of the colour's grey is taken out (toward the field's own hue).
@@ -102,7 +118,7 @@ float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 // How much of the field is here: on black its strongest channel (blue and magenta are as present as white, though the
 // eye takes them darker); on paper the ink's darkness.
-float amount(vec3 c) { float p = lum(lin(uPaper)); return uLight > 0.5 ? clamp((p - lum(c)) / max(p, 1e-3), 0.0, 1.0) : max(c.r, max(c.g, c.b)); }
+float amount(vec3 c) { float p = lum(uPaper); return uLight > 0.5 ? clamp((p - lum(c)) / max(p, 1e-3), 0.0, 1.0) : max(c.r, max(c.g, c.b)); }
 `;
 // One texel a cell: its colour (rgb) and value (a), eased from the last step's.
 const CELL_FS = `${HEAD}
@@ -130,15 +146,13 @@ void main() {
 // Every canvas px: the cell's glyph; in a sweep, the stone ahead of its front.
 const SHOW_FS = `${HEAD}
 uniform sampler2D uCells, uStone, uGlyphs;
-uniform float uMode, uProg, uInv, uLow, uGain, uDim;
+uniform float uMode, uProg, uInv, uLow, uGain, uDim, uField, uMaskMode, uOpaque, uProgress;
 uniform vec2 uOrigin;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y); }
 vec4 cellAt(vec2 c) { return texture2D(uCells, (c + 0.5) / uGrid); }
-void main() {
-  vec2 p = gl_FragCoord.xy, cell = floor(p / uCell), f = fract(p / uCell);
-  // At the stone's face only the stone shows: the glyphs aren't worked out.
-  if (uMode > 1.5) { gl_FragColor = vec4(mix(toSrgb(lin(uPaper)), texture2D(uStone, p / uRes).rgb, uDim), 1.0); return; }
+// The glyph of this px's cell (in a sweep, the stone ahead of its front), in sRGB.
+vec3 glyphAt(vec2 p, vec2 cell, vec2 f) {
   vec4 c0 = cellAt(cell);
   // Smoothed with the eight round it (1 2 1 / 2 4 2 / 1 2 1): a lone bright cell becomes a quarter of itself.
   float s = c0.a * 4.0;
@@ -160,13 +174,30 @@ void main() {
   }
   float idx = v < 0.015 ? 0.0 : 1.0 + floor(pow(v, 0.85) * 7.99);
   float g = idx < 0.5 ? 0.0 : texture2D(uGlyphs, vec2((idx + f.x) / 11.0, 1.0 - f.y)).a;
-  vec3 paper = lin(uPaper);
+  vec3 paper = uPaper;
   vec3 carved = uLight > 0.5 ? printed(hue, g * (0.28 + 0.67 * v), paper, 1.0) : hue * g * (0.3 + 0.7 * v) * uGain;
   vec3 col = toSrgb(carved);
   // In a sweep, ahead of its front, the stone as obsidian draws it (the home page's to the pixel), darkening toward the
   // front so the glyphs come out of the dark rather than cut the stone.
   if (uMode > 0.5 && k <= 0.0) col = texture2D(uStone, p / uRes).rgb * (1.0 - 0.9 * exp(k / 0.05));
-  gl_FragColor = vec4(mix(toSrgb(paper), col, uDim), 1.0);
+  return col;
+}
+void main() {
+  vec2 p = gl_FragCoord.xy, cell = floor(p / uCell), f = fract(p / uCell);
+  vec3 paper = toSrgb(uPaper), col = paper;
+  // At the stone's face only the stone shows: the glyphs aren't worked out; with no field, only the paper.
+  if (uMode > 1.5) col = texture2D(uStone, p / uRes).rgb;
+  else if (uField > 0.5) col = glyphAt(p, cell, f);
+  col = mix(paper, col, uDim);
+  float alpha = 1.0;
+  if (uMaskMode > 0.5) {
+    // Each cell flips at its own random moment, so it builds in no particular order.
+    float d = hash(cell + 0.37);
+    float covered = uMaskMode < 1.5 ? step(d, uProgress) : uMaskMode < 2.5 ? step(uProgress, d) : 1.0;
+    if (uOpaque > 0.5) col = mix(paper, col, covered); // an open cell shows the background
+    else { alpha = covered; col *= covered; }          // or the page through (premultiplied)
+  }
+  gl_FragColor = vec4(col, alpha);
 }`;
 const VS = 'attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }';
 
@@ -182,12 +213,19 @@ export function carve(canvas, options = {}) {
     o.live = Math.min(1, num(o.live, 0, DEFAULTS.live));
     if (o.face !== 'stone') o.face = 'glyphs';
     o.dim = num(o.dim, 0, DEFAULTS.dim);
+    o.field = o.field !== false;
+    o.adapt = o.adapt !== false;
+    if (typeof o.font !== 'string' || !o.font) o.font = DEFAULTS.font;
   };
   apply(options);
-  const context = takeContext(canvas, { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false });
-  const gl = context.gl, paint = canvasBackground(canvas), eased = easing();
+  // A canvas keeps the context it was first given: one made without alpha can't show the page through.
+  const context = takeContext(canvas, { antialias: false, alpha: !!o.transparent, depth: false, stencil: false, premultipliedAlpha: true });
+  const gl = context.gl, transparent = !!o.transparent && context.alpha;
+  if (o.transparent && !context.alpha) console.warn('@atem-lab/kit: this canvas had a backdrop without `transparent` before; it stays opaque.');
+  const paint = canvasBackground(canvas, transparent), eased = easing(), slow = slowMachine();
   eased.dimAt(o.dim);
-  let paper = paint(null, THEMES[o.theme]);
+  let paper = paint(o.background, THEMES[o.theme]);
+  const mask = { mode: 0, progress: 0 };
 
   // Obsidian and the ASCII backdrop, drawn in carve's context into pictures of their own (carve's host), at the
   // canvas's size, only when carve asks (frame). Their programs are made with carve's, and built, freed and rebuilt with
@@ -212,18 +250,25 @@ export function carve(canvas, options = {}) {
     host.free();
   }, () => { glyphs(); dirty = whole = true; if (frames) frames.wake(); }, () => [[CELL_FS, VS], [SHOW_FS, VS], ...host.shaders()]);
   canvas.addEventListener('webglcontextlost', host.drop);
-  // The glyphs, white on clear, one 64 px square each: JetBrains Mono at weight 600 (the light theme's own, bolder).
+  // The glyphs, white on clear, one 64 px square each: its face (JetBrains Mono) at weight 600 (the light theme's own, bolder).
   function glyphs() {
     const gpu = resources.gpu;
     if (!gpu) return;
     const size = 64, c = document.createElement('canvas'); c.width = size * RAMP.length; c.height = size;
     const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.font = `${o.theme === 'light' ? THEMES.light.weight : 600} ${size * 0.78}px "JetBrains Mono", monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#fff'; x.font = `${weight()} ${size * 0.78}px "${o.font}", monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
     [...RAMP].forEach((g, i) => x.fillText(g, i * size + size / 2, size / 2 + 2));
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.bindTexture(gl.TEXTURE_2D, gpu.glyphs); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
   }
-  if (document.fonts) document.fonts.load(`600 40px "JetBrains Mono"`).then(() => { if (!stopped) glyphs(); }, () => {});
+  const weight = () => (o.theme === 'light' ? THEMES.light.weight : 600);
+  // The face is drawn once it has loaded (till then in the fallback).
+  function loadFont() {
+    if (!document.fonts) return;
+    const font = o.font;
+    document.fonts.load(`${weight()} 40px "${font}"`).then(() => { if (!stopped && o.font === font) glyphs(); }, () => {});
+  }
+  loadFont();
 
   // The sweep under way (its origin, 0..1 of the canvas with y up; where to; its time; live from and to), and how
   // far it has gone (eased).
@@ -231,7 +276,7 @@ export function carve(canvas, options = {}) {
   // render(t, whole): the field at t, all three pictures when it is a new moment (or whole, or the canvas changed size),
   // else only the glyphs again from the last (a sweep's wave between the field's steps).
   function render(t, whole) {
-    size = sizeCanvas(canvas, 1);
+    size = sizeCanvas(canvas, slow.fine);
     const gpu = resources.gpu;
     if (!gpu) return;
     // (the canvas px per CSS px as the canvas's CSS box, measured on a resize, gives it)
@@ -241,7 +286,8 @@ export function carve(canvas, options = {}) {
     // Where the stone doesn't show (the glyphs' face, no sweep) its two parts draw only the points the cells read; where it
     // does, over the whole canvas (the stone is read at every px).
     const samples = !sweep && o.face === 'glyphs';
-    if (whole || t !== gpu.at || w !== gpu.w || h !== gpu.h || gw !== gpu.gw || gh !== gpu.gh || samples !== gpu.samples) {
+    // With no field (and no stone to show) there is nothing to work out: only the paper and the mask.
+    if (o.field || o.face === 'stone' || sweep) if (whole || t !== gpu.at || w !== gpu.w || h !== gpu.h || gw !== gpu.gw || gh !== gpu.gh || samples !== gpu.samples) {
       gpu.at = t; gpu.w = w; gpu.h = h; gpu.samples = samples;
       host.samples = samples ? { w: gw * 4, h: gh * 4, uv: [(gw * cpx) / w, (gh * cpx) / h] } : null;
       field(gpu, t, s, gw, gh, common);
@@ -281,16 +327,23 @@ export function carve(canvas, options = {}) {
     gl.uniform1f(x.uProg, progress); gl.uniform1f(x.uInv, sweep && sweep.to === 'stone' ? 1 : 0);
     gl.uniform2f(x.uOrigin, origin[0], origin[1]);
     gl.uniform1f(x.uLow, s.low); gl.uniform1f(x.uGain, s.gain); gl.uniform1f(x.uDim, eased.dim.value);
+    gl.uniform1f(x.uField, o.field ? 1 : 0); gl.uniform1f(x.uMaskMode, mask.mode); gl.uniform1f(x.uProgress, mask.progress);
+    gl.uniform1f(x.uOpaque, transparent ? 0 : 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  // Its own clock runs at the pace `live` gives; it steps 30 times a second of the page's time. Paused, with no sweep
-  // and nothing changed or easing, nothing can come of a frame: no frames are asked for till a change or a new size.
+  // Its own clock runs at the pace `live` gives; it steps 30 times a second of the page's time; an outside clock is used
+  // as it is. Paused, with no sweep, no onFrame and nothing changed or easing, nothing can come of a frame: no frames are
+  // asked for till a change or a new size. On a machine that can't keep up (field.js's slowMachine) it draws at half the
+  // canvas px (the same cells on screen), then less often.
   let frameAt = performance.now(), flowed = num(o.start, 0, DEFAULTS.start), stepped = flowed, steppedAt = -Infinity, last = flowed, dirty = true, whole = true, resting = false;
   const frames = frameLoop(canvas, (now) => {
     if (stopped) return false;
-    const dt = Math.min(250, now - frameAt);
+    const gap = now - frameAt, dt = Math.min(250, gap);
     frameAt = now;
+    if (slow.measure(gap, o)) dirty = whole = true;
+    if (typeof o.onFrame === 'function') hook(o.onFrame, api, dt);
+    if (stopped) return false;
     // A sweep waits for what it draws with (its programs still being made); with nothing to draw with, it is there.
     if (sweep && !resources.gpu && !resources.pending) end(true);
     if (sweep && resources.gpu) {
@@ -308,14 +361,15 @@ export function carve(canvas, options = {}) {
     if (eased.step(now)) dirty = true;
     if (!o.paused) flowed += (dt / 1000) * settings(o.live).speed;
     if (now - steppedAt >= 900 / FPS) { steppedAt = now; stepped = flowed; }
-    const t = o.paused ? last : stepped;
-    if (dirty || t !== last) { last = t; dirty = false; render(t, whole); whole = false; }
-    if (stopped || sweep || dirty || eased.moving || !o.paused) return true;
+    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
+    const t = o.paused ? last : Number.isFinite(outside) ? outside : stepped;
+    if ((dirty || t !== last) && slow.may(now)) { last = t; dirty = false; render(t, whole); whole = false; slow.drawn(now, !!resources.gpu); }
+    if (stopped || sweep || dirty || eased.moving || !o.paused || typeof o.onFrame === 'function') return true;
     resting = true;
     return false;
   }, () => { dirty = true; woke(); });
   // Back from a rest: the time it rested in isn't a frame's, and nothing eased in it.
-  function woke() { if (!resting) return; resting = false; frameAt = performance.now(); eased.from(frameAt); }
+  function woke() { if (!resting) return; resting = false; frameAt = performance.now(); eased.from(frameAt); slow.rested(); }
   const wake = () => { woke(); frames.wake(); };
   resources.make();
   // The sweep under way ends (at its face; its step told it is all the way).
@@ -326,16 +380,27 @@ export function carve(canvas, options = {}) {
      * eased from the last ones shown (a carve held paused, started later). */
     set(next) {
       const { fresh, ...rest } = next || {};
-      const before = o.theme;
+      const before = { ...o };
       apply(rest);
+      // What changed: a caller may set the same values every frame (North Star sets its dim so), which redraws nothing;
+      // a dim alone draws the glyphs again, not the field.
+      const changed = Object.keys(rest).filter((k) => k in DEFAULTS && !same(o[k], before[k]));
       // A new start is the moment now: time says it at once (not the last frame's, which held paused may be long gone),
       // and held paused it is the one drawn.
       if ('start' in rest) { flowed = stepped = last = num(o.start, 0, DEFAULTS.start); }
       if (fresh && resources.gpu) resources.gpu.fresh = true;
-      if (o.theme !== before) { paper = paint(null, THEMES[o.theme]); stone.set({ theme: o.theme }); forms.set({ theme: o.theme }); glyphs(); }
-      if ('dim' in rest) eased.dimAt(o.dim);
-      dirty = whole = true;
-      wake();
+      if (o.theme !== before.theme) { stone.set({ theme: o.theme }); forms.set({ theme: o.theme }); }
+      if (o.font !== before.font || o.theme !== before.theme) { glyphs(); loadFont(); }
+      if (changed.includes('theme') || changed.includes('background')) paper = paint(o.background, THEMES[o.theme]);
+      if ('dim' in rest && !eased.dimIs(o.dim)) { eased.dimAt(o.dim); dirty = true; }
+      if ('start' in rest || fresh || changed.some((k) => k !== 'dim' && !READ_EACH_FRAME.includes(k))) dirty = whole = true;
+      if (changed.length || dirty) wake();
+    },
+    /** Hide or show it cell by cell: 'off' | 'covering' | 'revealing' | 'covered', progress 0..1. */
+    setMask(mode, progress = 0) {
+      const m = MASK_MODES[mode] ?? 0;
+      progress = Number.isFinite(progress) ? progress : 0;
+      if (m !== mask.mode || progress !== mask.progress) { mask.mode = m; mask.progress = progress; dirty = true; wake(); }
     },
     /** How much shows, eased: 0 none, 1 all. */
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; wake(); },
@@ -377,6 +442,8 @@ export function carve(canvas, options = {}) {
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!resources.gpu; },
+    /** How fine it draws: 1 full, 0.5 at half the canvas px, 0.25 also at most 12 times a second (a machine that can't keep up). */
+    get quality() { return slow.quality; },
     /** Stop drawing and free what it holds on the GPU. The canvas may get a new backdrop after. */
     stop() {
       if (stopped) return;

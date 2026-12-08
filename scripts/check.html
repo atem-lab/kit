@@ -1280,7 +1280,7 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
   await check('carve and obsidian: no per-px work that is the same for every px', async () => {
     const c = await (await fetch('../src/carve.js')).text(), o = await (await fetch('../src/obsidian.js')).text();
     const out = [];
-    if (!/if \(uMode > 1\.5\) \{ gl_FragColor = [^}]*return; \}/.test(c)) out.push('carve works out the glyphs at the stone\'s face');
+    if (!/if \(uMode > 1\.5\) col = texture2D\(uStone[^;]*;\s*else if \(uField > 0\.5\) col = glyphAt\(/.test(c)) out.push('carve works out the glyphs at the stone\'s face');
     if (o.includes('toSrgb(min(uPaper')) out.push('obsidian works out its background in sRGB once a px');
     return out.length ? out.join('; ') : true;
   });
@@ -1522,6 +1522,108 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     }
     return out.length ? out.join('; ') : true;
   });
+  // What North Star asks of its backdrop, carve has as the ASCII backdrop has it: an outside clock, onFrame, a mask on a
+  // transparent canvas (the loading curtain), no field, the page's background, giving way on a slow machine.
+  await check('carve: an outside clock is its time; onFrame comes each frame, without WebGL too', async () => {
+    const cv = fresh();
+    let n = 0;
+    const c = carve(cv, { clock: () => 123.4, onFrame: () => n++ });
+    await frames(6);
+    const t = c.time, seen = n;
+    c.stop(); cv.remove();
+    const flat = fresh(); flat.getContext('2d');
+    let m = 0;
+    const d = carve(flat, { theme: 'light', onFrame: () => m++ });
+    await frames(4);
+    const webgl = d.webgl, bg = flat.style.background;
+    d.stop(); flat.remove();
+    if (t !== 123.4 || seen < 4) return `time ${t}, onFrame ${seen}`;
+    return !webgl && m >= 3 && bg ? true : `without WebGL: webgl ${webgl}, onFrame ${m}, background ${bg}`;
+  });
+  await check('carve: mask and transparency, no field, and an open cell shows the background', async () => {
+    const cv = document.createElement('canvas'); cv.className = 'b'; document.body.append(cv);
+    const c = carve(cv, { paused: true, transparent: true });
+    await new Promise((r) => setTimeout(r, 50));
+    const alpha = () => { c.frame(31); const d = read(cv).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); };
+    c.setMask('covered'); const all = alpha();
+    c.setMask('revealing', 0.5); const half = alpha();
+    c.setMask('off'); c.set({ field: false }); const empty = read((c.frame(31), cv)).data;
+    c.stop(); cv.remove();
+    let lit = 0; for (let i = 0; i < empty.length; i += 4) if (empty[i] + empty[i + 1] + empty[i + 2] > 0) lit++;
+    const op = fresh(), o = carve(op, { theme: 'light', paused: true });
+    o.setMask('revealing', 0.5); o.frame(31);
+    const d = read(op).data;
+    o.stop(); op.remove();
+    let black = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 30) black++;
+    if (all < 0.99) return `covered shows ${all}`;
+    if (half < 0.35 || half > 0.65) return `half revealed shows ${half}`;
+    if (lit) return `no field still lit ${lit} pixels`;
+    return black / (d.length / 4) < 0.01 ? true : `opaque, half revealed: ${((black / (d.length / 4)) * 100).toFixed(1)}% black`;
+  });
+  await check('carve: the same options every frame redraw nothing; a dim draws only the glyphs again', async () => {
+    const cv = fresh(), c = carve(cv, { paused: true });
+    await frames(3);
+    const gl = cv.getContext('webgl'), draw = gl.drawArrays.bind(gl);
+    let n = 0; gl.drawArrays = (...a) => { n++; return draw(...a); };
+    c.set({ dim: 1, theme: 'dark' }); await frames(3); const same = n;
+    n = 0; c.set({ dim: 0.5 }); await frames(3); const dim = n;
+    gl.drawArrays = draw; c.stop(); cv.remove();
+    return same === 0 && dim === 1 ? true : `the same options drew ${same} times; a dim ${dim} (the glyphs alone: 1)`;
+  });
+  await check('carve: gives way when its frames come slow, and not when told not to', async () => {
+    const cv = fresh();
+    const c = carve(cv, {});
+    await frames(2);
+    const full = cv.width, real = performance.now;
+    let fake = real.call(performance);
+    performance.now = () => (fake += 100);
+    let half, coarse, sparse, back;
+    try {
+      for (let k = 0; k < 60 && c.quality === 1; k++) await frames(1);
+      await frames(1); half = cv.width; coarse = c.quality;
+      for (let k = 0; k < 60 && c.quality === 0.5; k++) await frames(1);
+      sparse = c.quality;
+      c.set({ adapt: false }); await frames(3); back = cv.width;
+    } finally { performance.now = real; }
+    c.stop(); cv.remove();
+    if (half !== Math.round(full / 2) || coarse !== 0.5) return `slow: ${full} px wide became ${half}, quality ${coarse}`;
+    if (sparse !== 0.25) return `still slow: quality ${sparse}`;
+    return back === full ? true : `adapt: false left it ${back} px wide (full: ${full})`;
+  });
+  // React makes a backdrop and stops it at once in development: its programs, still being compiled, are freed once the
+  // driver is done with them (one deleted while linking leaves the browser logging a GL error each frame for a while).
+  // Its paper is the theme's background as the page has it (#f3f3f3 in light; given in linear light, read as it is).
+  await check('carve: an empty cell is the page\'s own background, light and dark, and one given', async () => {
+    const out = [];
+    for (const [theme, background, want] of [['light', undefined, 243], ['dark', undefined, 0], ['light', '#ffffff', 255]]) {
+      const cv = fresh(), c = carve(cv, { theme, background, paused: true, field: false });
+      c.frame(31);
+      const d = read(cv).data;
+      c.stop(); cv.remove();
+      const got = d[4 * (Math.floor(d.length / 8))];
+      if (Math.abs(got - want) > 1) out.push(`${theme}${background ? ' ' + background : ''}: ${got}, not ${want}`);
+    }
+    return out.length ? out.join('; ') : true;
+  });
+  await check('a backdrop stopped at once deletes no program still compiling, and frees them all once done', () => sideBySide(async (s) => {
+    const out = [], P = WebGLRenderingContext.prototype, del = P.deleteProgram, made = P.createProgram;
+    for (const [name, make] of [['ascii', ascii], ['obsidian', obsidian], ['carve', carve]]) {
+      s.done = false;
+      let n = 0, early = 0, freed = 0;
+      P.createProgram = function () { n++; return made.call(this); };
+      P.deleteProgram = function (p) { freed++; if (!s.done) early++; return del.call(this, p); };
+      try {
+        const cv = fresh();
+        make(cv).stop();
+        await frames(3);
+        s.done = true;
+        for (let k = 0; k < 10 && freed < n; k++) await frames(1);
+        cv.remove();
+      } finally { P.deleteProgram = del; P.createProgram = made; }
+      if (early || freed !== n) out.push(`${name}: ${early} deleted while compiling, ${freed} of ${n} freed`);
+    }
+    return out.length ? out.join('; ') : true;
+  }));
   await check('obsidian: time says its clock, at(t) goes on from t', async () => {
     const cv = fresh(), o = obsidian(cv);
     await frames(3);

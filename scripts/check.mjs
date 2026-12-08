@@ -24,8 +24,10 @@ for (const [m, names] of Object.entries(exports)) {
 
 // What a page downloads: each module made small (dist/min/src), and all the fonts, within a budget of bytes (raised on
 // purpose, never by drift). v0.17.0: the small files, 67 KB for the nine where src/ is 157 KB.
+// v0.18.0: carve + 1.5 KB, what North Star needs of its backdrop (an outside clock, onFrame, the mask, no field, a font, the
+// slow machine's way).
 const BUDGET = {
-  'dist/min/src/field.js': 17000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 11300,
+  'dist/min/src/field.js': 17000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
   'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5500, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4000,
   'dist/min/src/tokens.js': 800,
 };
