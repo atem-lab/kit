@@ -1,4 +1,5 @@
-# The kit's checks on every push and pull request; on a version tag (v*) also a release with every product's icons.
+# The kit's checks on every push and pull request; on a version tag (v*) also a release with every product's icons
+# (icons.zip) and the modules made small (min.zip, scripts/build.mjs).
 # Actions are pinned to a commit (the v4 named beside it); only the release job may write to the repo.
 name: check
 on:
@@ -21,7 +22,9 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - name: fonts the checks measure against (Arial's metric twin)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
-      - name: checks
+      - name: esbuild, for the small modules
+        run: npm ci
+      - name: checks (builds dist/min first)
         run: npm run check
       - name: icons
         run: npm run icons
@@ -47,6 +50,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           (cd dist && zip -qr ../icons.zip icons)
-          # A re-run finds the release made: it replaces its icons.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" icons.zip --clobber
-          else gh release create "$GITHUB_REF_NAME" icons.zip --title "$GITHUB_REF_NAME" --generate-notes; fi
+          (cd dist/min && zip -qr ../../min.zip src)
+          # A re-run finds the release made: it replaces its files.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" icons.zip min.zip --clobber
+          else gh release create "$GITHUB_REF_NAME" icons.zip min.zip --title "$GITHUB_REF_NAME" --generate-notes; fi

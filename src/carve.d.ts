@@ -1,7 +1,6 @@
 import type { Theme } from './field.js';
-/** A sweep's defaults: 1.4 s, its edge a clean circle (the wave): nothing drawn at the front. */
-export const SWEEP: { duration: number; edge: CarveEdge };
-export type CarveEdge = 'wave' | 'melt';
+/** A sweep's defaults: 1.4 s. Its edge is a clean circle (the wave): nothing drawn at the front. */
+export const SWEEP: { duration: number };
 export type CarveOptions = {
   /** dark: glyphs on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;
@@ -24,7 +23,7 @@ export type Carve = {
   setDim(value: number): void;
   frame(t: number): void;
   /** Sweep from a point (CSS px in the canvas) to the stone or the glyphs; kept when it is there. live follows the wave unless follow is false. */
-  sweep(options?: { x?: number; y?: number; to?: 'glyphs' | 'stone'; duration?: number; edge?: CarveEdge; follow?: boolean; step?: (k: number) => void }): Promise<void>;
+  sweep(options?: { x?: number; y?: number; to?: 'glyphs' | 'stone'; duration?: number; follow?: boolean; step?: (k: number) => void }): Promise<void>;
   /** How far from (x, y) a sweep's front has reached when k of its time has gone (0..1), in CSS px. */
   front(x: number, y: number, k: number): number;
   /** The field's time now, in seconds. */

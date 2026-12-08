@@ -1,5 +1,5 @@
 // The field: ATEM's flowing pattern, the one source for everything drawn from it. It is the *what* (at each point and
-// moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (backdrop.js),
+// moment: a colour, and how much ink); what draws it is apart: the ASCII backdrop prints it as glyphs (ascii.js),
 // obsidian makes a stone's relief of it (obsidian.js), the colour cursor fills a rectangle with its colours (mark.js),
 // and an app may draw it its own way (a shader of its own with FIELD_GLSL too). GLSL ES 1.0 (WebGL 1).
 //
@@ -48,14 +48,14 @@ export const MAX_STOPS = 16;
 // MAX_STOPS even steps. The default ribbon is STOPS itself (six stops). The count is `length / 3`.
 export function stopsFrom(colors = STOPS) {
   if (colors === STOPS || (colors.length === STOPS.length && colors.every((c, i) => typeof c === 'string' && c.toLowerCase() === STOPS[i]))) return STOPS_LINEAR;
-  const loop = [...colors].map(hexLin).filter(Boolean);
-  if (!loop.length) return STOPS_LINEAR;
-  loop.push(loop[0]);
-  if (loop.length <= MAX_STOPS) return new Float32Array(loop.flat());
+  const frameLoop = [...colors].map(hexLin).filter(Boolean);
+  if (!frameLoop.length) return STOPS_LINEAR;
+  frameLoop.push(frameLoop[0]);
+  if (frameLoop.length <= MAX_STOPS) return new Float32Array(frameLoop.flat());
   const out = [];
   for (let i = 0; i < MAX_STOPS; i++) {
-    const x = (i / (MAX_STOPS - 1)) * (loop.length - 1), k = Math.min(loop.length - 2, Math.floor(x)), f = x - k;
-    for (let c = 0; c < 3; c++) out.push(loop[k][c] + (loop[k + 1][c] - loop[k][c]) * f);
+    const x = (i / (MAX_STOPS - 1)) * (frameLoop.length - 1), k = Math.min(frameLoop.length - 2, Math.floor(x)), f = x - k;
+    for (let c = 0; c < 3; c++) out.push(frameLoop[k][c] + (frameLoop[k + 1][c] - frameLoop[k][c]) * f);
   }
   return new Float32Array(out);
 }
@@ -344,7 +344,7 @@ export function quad(gl) {
   return buffer;
 }
 
-// ── What a backdrop lives by on its canvas: the ASCII one (backdrop.js) and obsidian (obsidian.js) are both built of
+// ── What a backdrop lives by on its canvas: the ASCII one (ascii.js) and obsidian (obsidian.js) are both built of
 // these, so they behave alike. Not needed to use either; an app drawing the field its own way may use them too.
 
 // GLSL: the light theme's display curve, linear light to sRGB, and printing a colour on paper as ink.
@@ -394,18 +394,18 @@ function unwait(canvas) {
 // on screen; so one no longer in the page lets go of its context now, and one still in it once it leaves, unless a new
 // backdrop took it meanwhile (React's development remount keeps it in the page). `alpha`: whether the context has it
 // (a canvas keeps the context it was first given).
-function claim(canvas, attributes) {
+function takeContext(canvas, attributes) {
   const gone = released.get(canvas);
   const gl = canvas.getContext('webgl', attributes);
   const alpha = gone ? gone.alpha : gl ? !!(gl.getContextAttributes() || { alpha: true }).alpha : true;
   unwait(canvas);
   let back = null;
   if (gone) { released.delete(canvas); if (gl && gl.isContextLost()) { back = gone; revive(gone); } }
-  const hold = {
+  const context = {
     gl, alpha,
     restored() { back = null; },
     release() {
-      if (owners.get(canvas) === hold) owners.delete(canvas);
+      if (owners.get(canvas) === context) owners.delete(canvas);
       const release = () => {
         if (owners.has(canvas) || released.has(canvas) || !gl) return unwait(canvas);
         if (canvas.isConnected) return wait(canvas, release);
@@ -432,15 +432,15 @@ function claim(canvas, attributes) {
       release();
     },
   };
-  owners.set(canvas, hold);
-  return hold;
+  owners.set(canvas, context);
+  return context;
 }
 
 // The page under a backdrop. The canvas's own background shows where nothing is drawn (without WebGL, before the first
 // frame, through an open cell): only one a backdrop set is kept up to date, a page's own is left alone; a transparent
 // backdrop clears one a backdrop set. Returns paint(background, theme): the background given, or the theme's (one that
 // isn't a colour is the theme's too, with a warning), set on the canvas and given back in linear light.
-function ground(canvas, transparent = false) {
+function canvasBackground(canvas, transparent = false) {
   const now = canvas.style.background, mine = !!now && now === painted.get(canvas);
   if (transparent && mine) { canvas.style.background = ''; painted.delete(canvas); }
   const own = !transparent && (!now || mine);
@@ -504,7 +504,7 @@ function easing() {
 // also at most SPARSE_FPS draws a second). One try back, after CALM_MS of frames under SMOOTH_MS; too slow again after
 // it and the level stays.
 const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
-function pacer() {
+function slowMachine() {
   let level = 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = false;
   return {
     /** The share of the canvas px drawn: 1, or 0.5 on a slow machine. */
@@ -542,11 +542,11 @@ function pacer() {
 // make the browser lay the page out each frame.
 const boxes = new WeakMap();
 // The canvas's CSS box: the one measured, else read now.
-function box(canvas) { return boxes.get(canvas) || { w: canvas.clientWidth, h: canvas.clientHeight }; }
+function cssBox(canvas) { return boxes.get(canvas) || { w: canvas.clientWidth, h: canvas.clientHeight }; }
 
 // The canvas follows its CSS box at 1–2 canvas px per CSS px, times `fine`.
 function sizeCanvas(canvas, fine) {
-  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine, b = box(canvas);
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine, b = cssBox(canvas);
   const w = Math.max(1, Math.round(b.w * dpr)), h = Math.max(1, Math.round(b.h * dpr));
   const changed = canvas.width !== w || canvas.height !== h;
   if (changed) { canvas.width = w; canvas.height = h; }
@@ -570,7 +570,7 @@ function hook(f, ...args) { try { f(...args); } catch (e) { setTimeout(() => { t
 // canvas (or the window, or the screen's px per CSS px) is measured then, told to resized(), and a resting loop runs a
 // frame there and then: the browser tells it after its layout and before it paints, so the new size is drawn in the
 // frame that shows it. Waking it while it runs does nothing; stop() ends it.
-function loop(canvas, frame, resized = () => {}) {
+function frameLoop(canvas, frame, resized = () => {}) {
   let raf = 0, stopped = false, watch = null, screen = null;
   const run = () => { raf = 0; if (!stopped && frame(performance.now()) && !raf && !stopped) raf = requestAnimationFrame(run); };
   const wake = () => { if (!raf && !stopped) raf = requestAnimationFrame(run); };
@@ -624,8 +624,8 @@ function loop(canvas, frame, resized = () => {}) {
 // onFrame, nothing can come of a frame: it rests until a change (touch, wake) or a new size; the time it rested at dim 0
 // still flows.
 // b: { options(), pace, eased, resize(), speed(), moment(flowed, at), render(t), still(), onGpu(), api, start }.
-function ticker(canvas, b) {
-  const { pace, eased } = b;
+function frameClock(canvas, b) {
+  const { slow, eased } = b;
   let frameAt = performance.now(), flowed = b.start, last = 0, dirty = true, stopped = false, rest = null;
   // Woken from a rest: nothing eased while it rested, a paused clock didn't run (the time since isn't a frame's), and
   // the time till the next frame says nothing about drawing.
@@ -633,11 +633,11 @@ function ticker(canvas, b) {
     if (!rest) return;
     const now = performance.now();
     if (rest.paused) frameAt = now;
-    eased.from(now); pace.rested();
+    eased.from(now); slow.rested();
     rest = null;
   };
   let ticking = false;
-  const frames = loop(canvas, (at) => {
+  const frames = frameLoop(canvas, (at) => {
     ticking = true;
     try { return tick(at); } finally { ticking = false; }
   }, woke);
@@ -646,7 +646,7 @@ function ticker(canvas, b) {
     const dt = at - frameAt;
     frameAt = at;
     let o = b.options();
-    if (pace.measure(dt, o)) dirty = true;
+    if (slow.measure(dt, o)) dirty = true;
     b.resize();
     if (typeof o.onFrame === 'function') hook(o.onFrame, b.api, dt);
     if (stopped) return false;
@@ -658,7 +658,7 @@ function ticker(canvas, b) {
     const t = o.paused ? last : Number.isFinite(outside) ? outside : own;
     // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
     const due = dirty || (t !== last && !b.still());
-    if (due && pace.may(at)) { last = t; dirty = false; pace.drawn(at, b.onGpu()); b.render(t); }
+    if (due && slow.may(at)) { last = t; dirty = false; slow.drawn(at, b.onGpu()); b.render(t); }
     if (dirty || eased.moving || typeof o.onFrame === 'function' || !(o.paused || b.still() || !b.onGpu())) return true;
     rest = { paused: !!o.paused };
     return false;
@@ -690,8 +690,8 @@ function ticker(canvas, b) {
 // way: the page goes on while the driver compiles, asked each animation frame whether it is done, and build() comes
 // then (the canvas shows its background till then, as before any first frame); ready() makes it now, waiting for the
 // compiler (to draw a frame at once). Without it they are made at once, one by one, as programs() makes them.
-function keep(canvas, hold, what, build, free, built = () => {}, shaders = null) {
-  const gl = hold.gl;
+function gpuResources(canvas, context, what, build, free, built = () => {}, shaders = null) {
+  const gl = context.gl;
   let gpu = null, stopped = false, job = null, poll = 0;
   const failed = (e) => { gpu = null; console.warn(`@atem-lab/kit: ${what} could not draw, the background shows instead.`, e); };
   const cancel = () => { if (poll) cancelAnimationFrame(poll); poll = 0; if (job && !gl.isContextLost()) job.cancel(); job = null; };
@@ -743,7 +743,7 @@ function keep(canvas, hold, what, build, free, built = () => {}, shaders = null)
     finish(made);
   };
   const lost = (e) => { e.preventDefault(); gpu = null; job = null; if (poll) cancelAnimationFrame(poll); poll = 0; };
-  const restored = () => { hold.restored(); make(); };
+  const restored = () => { context.restored(); make(); };
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
   return {
@@ -760,36 +760,14 @@ function keep(canvas, hold, what, build, free, built = () => {}, shaders = null)
       cancel();
       if (gpu && !gl.isContextLost()) free(gpu);
       gpu = null;
-      hold.release();
+      context.release();
     },
   };
 }
 
-// Parts drawn in another's context, into pictures of their own (carve's obsidian and ASCII backdrop, inside it): a part
-// made with the option [inside]: room takes no canvas of its own, no frames, no lifecycle. Its programs are made with
-// the owner's (room.shaders(), after the owner's own, in its keep), its GPU objects built (room.build(made)), freed
-// (room.free()) and built again with the owner's, when a lost context comes back. room.adopt() is what a part keeps
-// instead of keep(): the same handle.
-const inside = Symbol('inside');
-function room(gl) {
-  const parts = [];
-  return {
-    gl,
-    adopt(sources, build, free, built = () => {}) {
-      const part = { sources, gpu: null, build, free, built };
-      parts.push(part);
-      return { get gpu() { return part.gpu; }, get pending() { return false; }, make() {}, ready: () => !!part.gpu, stop() {} };
-    },
-    shaders: () => parts.flatMap((p) => p.sources.map((fs) => [fs])),
-    build(made) {
-      let i = 0;
-      for (const p of parts) { p.gpu = p.build(made.slice(i, (i += p.sources.length))); p.built(p.gpu); }
-    },
-    free() { for (const p of parts) { if (p.gpu) p.free(p.gpu); p.gpu = null; } },
-    /** The context was lost: what the parts held is gone with it. */
-    drop() { for (const p of parts) p.gpu = null; },
-  };
-}
+// The option key a part drawn inside another's context is given its room under (carve's obsidian and ASCII backdrop,
+// inside it; the room itself is carve's).
+const hosted = Symbol('hosted');
 
 /** The parts the backdrops are built of (ascii, obsidian, carve; see above). */
-export const life = { claim, ground, easing, pacer, sizeCanvas, box, num, same, defaulted, hook, loop, ticker, keep, room, inside };
+export const engine = { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, frameClock, gpuResources, hosted };

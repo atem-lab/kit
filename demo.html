@@ -49,7 +49,7 @@
 // The kit's playground: every ASCII backdrop option live, the code for what's chosen, obsidian (the other way to draw the
 // field, on the same canvas), carve and its sweep, the agent (glyphs and molten, which mirrors the backdrop) and every
 // product's mark.
-import { backdrop, DEFAULTS, THEMES } from './src/backdrop.js';
+import { ascii, DEFAULTS, THEMES } from './src/ascii.js';
 import { obsidian } from './src/obsidian.js';
 import { carve } from './src/carve.js';
 import { agent } from './src/agent.js';
@@ -64,7 +64,7 @@ const RIBBONS = { atem: null, ns: products.ns.ramp, orrery: products.orrery.ramp
 const canvas = document.querySelector('canvas.field');
 // What molten mirrors: the backdrop, copied each time it has drawn (carve has no onDrawn yet: it keeps the last copy).
 const world = mirror(), taking = { onDrawn: () => world.copy(canvas) };
-let field = backdrop(canvas, taking), look = 'ascii';
+let field = ascii(canvas, taking), look = 'ascii';
 const orb = agent(document.querySelector('canvas.orb'));
 const stone = molten(document.querySelector('canvas.orb.molten'), { world });
 const chosen = {};
@@ -84,7 +84,7 @@ panel.addEventListener('click', (e) => {
   if (k === 'look') {
     // The same canvas: the one drawing stops, the other starts with what is chosen.
     field.stop(); look = v;
-    field = v === 'ascii' ? backdrop(canvas, { ...chosen, ...taking }) : v === 'carve' ? carve(canvas, { theme: chosen.theme, cell: chosen.cell }) : obsidian(canvas, { ...chosen, ...taking });
+    field = v === 'ascii' ? ascii(canvas, { ...chosen, ...taking }) : v === 'carve' ? carve(canvas, { theme: chosen.theme, cell: chosen.cell }) : obsidian(canvas, { ...chosen, ...taking });
   } else if (k === 'theme') {
     document.body.dataset.theme = v; orb.set({ theme: v }); stone.set({ theme: v });
     if (v === 'dark') delete chosen.theme; else chosen.theme = v;

@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // The kit's checks (scripts/check.html, listed in the README): the modules load; each .d.ts declares the names its
-// module exports; the backdrop, the agent and the mark draw what they should and hold up. Pictures go to dist/check/.
-//   node scripts/check.mjs            (exit 1 on any failure)
+// module exports; the backdrops, the agent and the mark draw what they should and hold up. Then every check again on the
+// small files a page downloads (dist/min, scripts/build.mjs), named `min: …`. Pictures go to dist/check/.
+//   npm run check                     (builds first; exit 1 on any failure)
 import { readFile, readdir, stat, writeFile, mkdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { root, runPage } from './chrome.mjs';
 
 const { results, shots, exports } = await runPage('scripts/check.html', { budget: 60000 });
+if (!existsSync(join(root, 'dist/min/src'))) results['the small files are built'] = 'dist/min/src is missing: run npm run build';
+else for (const [k, v] of Object.entries((await runPage('dist/min/scripts/check.html', { budget: 60000 })).results)) results[`min: ${k}`] = v;
 
 // The .d.ts files declare what the modules export (values only: consts, functions, re-exports).
 for (const [m, names] of Object.entries(exports)) {
@@ -18,14 +22,16 @@ for (const [m, names] of Object.entries(exports)) {
   results[`${m}.d.ts matches ${m}.js`] = !missing.length && !extra.length ? true : `undeclared: ${missing.join(', ') || '-'}; declared but not exported: ${extra.join(', ') || '-'}`;
 }
 
-// What a page downloads: each module, and all the fonts, within a budget of bytes (raised on purpose, never by drift).
+// What a page downloads: each module made small (dist/min/src), and all the fonts, within a budget of bytes (raised on
+// purpose, never by drift). v0.17.0: the small files, 67 KB for the nine where src/ is 157 KB.
 const BUDGET = {
-  'src/field.js': 41000, 'src/obsidian.js': 21500, 'src/backdrop.js': 20000, 'src/carve.js': 24000, 'src/molten.js': 17000,
-  'src/mark.js': 13000, 'src/pass.js': 10500, 'src/agent.js': 9500, 'src/tokens.js': 2000,
+  'dist/min/src/field.js': 17000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 11300,
+  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5500, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4000,
+  'dist/min/src/tokens.js': 800,
 };
 const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files
 for (const [file, max] of Object.entries(BUDGET)) {
-  const size = (await stat(join(root, file))).size;
+  const size = existsSync(join(root, file)) ? (await stat(join(root, file))).size : Infinity;
   results[`bytes: ${file} within ${max}`] = size <= max ? true : `${size} bytes`;
 }
 const fonts = (await readdir(join(root, 'fonts'))).filter((f) => f.endsWith('.woff2'));

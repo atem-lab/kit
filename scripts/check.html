@@ -58,10 +58,10 @@ let parallel = null;
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'backdrop', 'mark', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass']) {
+for (const m of ['field', 'ascii', 'mark', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
-const { backdrop, THEMES } = await import('../src/backdrop.js');
+const { ascii, THEMES } = await import('../src/ascii.js');
 const { STOPS, hexLin, stopsFrom } = await import('../src/field.js');
 const mark = await import('../src/mark.js');
 const { drawAgent } = await import('../src/agent.js');
@@ -86,7 +86,7 @@ const MIN = 0.002;
 // The backdrop: a frame in each theme and with options of its own; glyphs drawn, the background around them.
 async function backdropShot(name, options, t = 31) {
   const cv = document.createElement('canvas'); cv.className = 'b'; document.body.append(cv);
-  const b = backdrop(cv, { paused: true, ...options });
+  const b = ascii(cv, { paused: true, ...options });
   await new Promise((r) => setTimeout(r, 50));
   b.frame(t);
   const { data, url } = read(cv);
@@ -119,8 +119,8 @@ const redrawn = async (b, cv) => { b.set({ onFrame: () => {} }); await frames(1)
 // React mounts, unmounts and mounts again on the same canvas in development: a canvas takes a new backdrop after stop().
 await check('backdrop: a canvas starts again after stop()', async () => {
   const cv = fresh();
-  backdrop(cv, { paused: true }).stop();
-  const b = backdrop(cv, { paused: true });
+  ascii(cv, { paused: true }).stop();
+  const b = ascii(cv, { paused: true });
   b.frame(31);
   const share = lit(read(cv).data, [0, 0, 0]), webgl = b.webgl;
   b.stop(); cv.remove();
@@ -128,7 +128,7 @@ await check('backdrop: a canvas starts again after stop()', async () => {
 });
 await check('backdrop: paused redraws on set() and on resize', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { paused: true });
+  const b = ascii(cv, { paused: true });
   b.frame(31); await frames();
   b.set({ theme: 'light' }); await frames(1);
   const d = read(cv).data, corner = [...d.slice(0, 3)];
@@ -142,7 +142,7 @@ await check('backdrop: paused redraws on set() and on resize', async () => {
 });
 await check('backdrop: a new speed goes on from where it is', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { fps: 1000 });
+  const b = ascii(cv, { fps: 1000 });
   await frames(20);
   b.set({ speed: 0 }); await frames(1);
   const a = read(cv).data; await frames(10);
@@ -156,7 +156,7 @@ await check('backdrop: a new speed goes on from where it is', async () => {
 // and told not to give way it is back at full.
 await check('backdrop: gives way when its frames come slow, and not when told not to', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { fps: 1000 });
+  const b = ascii(cv, { fps: 1000 });
   await frames(2);
   const full = cv.width, real = performance.now;
   let fake = real.call(performance);
@@ -170,7 +170,7 @@ await check('backdrop: gives way when its frames come slow, and not when told no
     sparse = b.quality;
     b.set({ adapt: false }); await frames(3); back = cv.width;
   } finally { performance.now = real; }
-  const steady = backdrop(fresh(), {}); await frames(40);
+  const steady = ascii(fresh(), {}); await frames(40);
   const kept = steady.quality;
   b.stop(); cv.remove(); steady.stop();
   if (kept !== 1) return `at an ordinary pace its quality went to ${kept}`;
@@ -189,7 +189,7 @@ await check('colours: any CSS colour, and what isn\'t one', () => {
 });
 await check('backdrop: setTint without an amount', async () => {
   const cv = fresh();
-  const b = backdrop(cv, {});
+  const b = ascii(cv, {});
   b.setTint('#e8264f'); await frames(50);
   const share = lit(await redrawn(b, cv), [0, 0, 0]);
   b.stop(); cv.remove();
@@ -197,7 +197,7 @@ await check('backdrop: setTint without an amount', async () => {
 });
 await check('backdrop: an open cell shows the background (not transparent)', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { theme: 'light', paused: true });
+  const b = ascii(cv, { theme: 'light', paused: true });
   b.setMask('revealing', 0.5); b.frame(31);
   const d = read(cv).data;
   b.stop(); cv.remove();
@@ -206,7 +206,7 @@ await check('backdrop: an open cell shows the background (not transparent)', asy
 });
 await check('backdrop: a lost GPU context comes back', async () => {
   const cv = fresh();
-  const b = backdrop(cv, {});
+  const b = ascii(cv, {});
   await frames();
   const ext = cv.getContext('webgl').getExtension('WEBGL_lose_context');
   if (!ext) return 'no WEBGL_lose_context to test with';
@@ -220,7 +220,7 @@ await check('backdrop: a lost GPU context comes back', async () => {
 await check('backdrop: without WebGL, the background and onFrame', async () => {
   const cv = fresh(); cv.getContext('2d'); // a canvas that can't have WebGL any more
   let n = 0;
-  const b = backdrop(cv, { theme: 'light', onFrame: () => n++ });
+  const b = ascii(cv, { theme: 'light', onFrame: () => n++ });
   await frames(4);
   const bg = cv.style.background, webgl = b.webgl;
   b.stop(); cv.remove();
@@ -236,7 +236,7 @@ await check('backdrop: density widens the forms', async () => {
 // field is empty cells over the page.
 await check('backdrop mask and transparency', async () => {
   const cv = document.createElement('canvas'); cv.className = 'b'; document.body.append(cv);
-  const b = backdrop(cv, { paused: true, transparent: true });
+  const b = ascii(cv, { paused: true, transparent: true });
   await new Promise((r) => setTimeout(r, 50));
   const alpha = () => { b.frame(31); const d = read(cv).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); };
   b.setMask('covered'); const all = alpha();
@@ -585,7 +585,7 @@ await check('backdrop: the field still shows after a day', async () => {
 // Options that aren't given right fall back; a hook that throws doesn't stop it.
 await check('backdrop: an option set to undefined is its default', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { paused: true, gain: undefined, theme: undefined, speed: undefined, colors: undefined });
+  const b = ascii(cv, { paused: true, gain: undefined, theme: undefined, speed: undefined, colors: undefined });
   b.frame(31);
   const share = lit(read(cv).data, [0, 0, 0]), o = b.options;
   b.set({ dim: undefined, cell: undefined });
@@ -596,7 +596,7 @@ await check('backdrop: an option set to undefined is its default', async () => {
 });
 await check('backdrop: setDim below 0 is 0, and set({ dim }) after it is at once', async () => {
   const cv = fresh();
-  const b = backdrop(cv, { paused: true });
+  const b = ascii(cv, { paused: true });
   b.setDim(-1); await frames(60);
   const none = lit(await redrawn(b, cv), [0, 0, 0]);
   b.setDim(0.2); b.set({ dim: 1 }); b.frame(31);
@@ -611,7 +611,7 @@ await check('backdrop: an onFrame that throws does not stop it', async () => {
   const cv = fresh();
   let n = 0;
   const onerror = window.onerror; window.onerror = () => true;
-  const b = backdrop(cv, { onFrame: () => { n++; throw new Error('a hook\'s own bug'); } });
+  const b = ascii(cv, { onFrame: () => { n++; throw new Error('a hook\'s own bug'); } });
   await frames(5); await sleep(20);
   window.onerror = onerror;
   b.stop(); cv.remove();
@@ -622,8 +622,8 @@ await check('backdrop: an onFrame that throws does not stop it', async () => {
 // stays opaque.
 await check('backdrop: after stop(), the background follows the theme', async () => {
   const cv = fresh(); cv.getContext('2d'); // no WebGL: the background is all there is
-  backdrop(cv, {}).stop();
-  const b = backdrop(cv, { theme: 'light' });
+  ascii(cv, {}).stop();
+  const b = ascii(cv, { theme: 'light' });
   const bg = cv.style.background;
   b.set({ theme: 'dark' });
   const dark = cv.style.background;
@@ -632,9 +632,9 @@ await check('backdrop: after stop(), the background follows the theme', async ()
 });
 await check('backdrop: transparent after an opaque one stays opaque', async () => {
   const cv = fresh();
-  backdrop(cv, { paused: true }).stop();
+  ascii(cv, { paused: true }).stop();
   const warn = console.warn; let warned = false; console.warn = () => { warned = true; };
-  const b = backdrop(cv, { paused: true, transparent: true });
+  const b = ascii(cv, { paused: true, transparent: true });
   console.warn = warn;
   b.setMask('revealing', 0.5); b.frame(31);
   const d = read(cv).data;
@@ -648,12 +648,12 @@ await check('backdrop: transparent after an opaque one stays opaque', async () =
 await check('backdrop: a removed canvas lets go of its context, and gets it back', async () => {
   const cv = fresh();
   const gl = cv.getContext('webgl');
-  const a = backdrop(cv, { paused: true });
+  const a = ascii(cv, { paused: true });
   await frames(1);
   cv.remove(); a.stop(); await sleep(20);
   const released = gl.isContextLost();
   document.body.append(cv);
-  const b = backdrop(cv, { paused: true });
+  const b = ascii(cv, { paused: true });
   await sleep(50); await frames(3);
   b.frame(31);
   const share = lit(read(cv).data, [0, 0, 0]), webgl = b.webgl;
@@ -664,10 +664,10 @@ await check('backdrop: a removed canvas lets go of its context, and gets it back
 });
 await check('backdrop: twenty canvases come and go, the first still draws', async () => {
   const main = fresh();
-  const m = backdrop(main, { paused: true });
+  const m = ascii(main, { paused: true });
   for (let i = 0; i < 20; i++) {
     const cv = fresh();
-    const b = backdrop(cv, { paused: true }); b.frame(31);
+    const b = ascii(cv, { paused: true }); b.frame(31);
     cv.remove(); b.stop();
   }
   await sleep(50);
@@ -682,13 +682,13 @@ await check('backdrop: a canvas moved, or back at once, draws', async () => {
   const out = [];
   for (const how of ['moved', 'back at once']) {
     const cv = fresh(), gl = cv.getContext('webgl');
-    const a = backdrop(cv, { paused: true });
+    const a = ascii(cv, { paused: true });
     await frames(1);
     let b;
-    if (how === 'moved') { cv.remove(); a.stop(); document.body.append(cv); b = backdrop(cv, { paused: true }); }
+    if (how === 'moved') { cv.remove(); a.stop(); document.body.append(cv); b = ascii(cv, { paused: true }); }
     else {
       a.stop(); queueMicrotask(() => cv.remove());
-      b = await new Promise((r) => setTimeout(() => { document.body.append(cv); r(backdrop(cv, { paused: true })); }));
+      b = await new Promise((r) => setTimeout(() => { document.body.append(cv); r(ascii(cv, { paused: true })); }));
     }
     await sleep(100); await frames(3);
     b.frame(31);
@@ -700,7 +700,7 @@ await check('backdrop: a canvas moved, or back at once, draws', async () => {
 });
 await check('backdrop: stopped in the page and taken out later, it lets go', async () => {
   const cv = fresh(), gl = cv.getContext('webgl');
-  const a = backdrop(cv, { paused: true });
+  const a = ascii(cv, { paused: true });
   await frames(1);
   a.stop(); await sleep(50);
   const kept = !gl.isContextLost();
@@ -709,14 +709,14 @@ await check('backdrop: stopped in the page and taken out later, it lets go', asy
 });
 await check('backdrop: one stopped before its context came back lets it go again', async () => {
   const cv = fresh(), gl = cv.getContext('webgl');
-  const a = backdrop(cv, { paused: true });
+  const a = ascii(cv, { paused: true });
   await frames(1);
   cv.remove(); a.stop();
-  const b = backdrop(cv, { paused: true }); b.stop(); // out of the page, the context on its way back
+  const b = ascii(cv, { paused: true }); b.stop(); // out of the page, the context on its way back
   await sleep(150);
   const lost = gl.isContextLost();
   document.body.append(cv);
-  const c = backdrop(cv, { paused: true });
+  const c = ascii(cv, { paused: true });
   await sleep(100); await frames(3);
   c.frame(31);
   const share = lit(read(cv).data, [0, 0, 0]), webgl = c.webgl;
@@ -727,7 +727,7 @@ await check('backdrop: one stopped before its context came back lets it go again
 await check('backdrop: a context the browser took, back after the canvas left, is let go', async () => {
   const cv = fresh(), gl = cv.getContext('webgl'), ext = gl.getExtension('WEBGL_lose_context');
   if (!ext) return { skip: 'no WEBGL_lose_context' };
-  const a = backdrop(cv, { paused: true });
+  const a = ascii(cv, { paused: true });
   await frames(1);
   ext.loseContext(); await sleep(50);           // the browser takes it (the backdrop waits for it back)
   a.stop(); cv.remove(); await sleep(20);
@@ -739,7 +739,7 @@ await check('backdrop: a context the browser took, back after the canvas left, i
 await check('backdrop: after weeks it flows as in its first hours', async () => {
   const { RESTART, FADE, fieldClock } = await import('../src/field.js');
   const cv = fresh();
-  const b = backdrop(cv, { paused: true });
+  const b = ascii(cv, { paused: true });
   const at = (t) => { b.frame(t); return read(cv).data; };
   const changed = (x, y) => { let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 24) n++; return n / (x.length / 4); };
   const step = 1 / 30, out = [];
@@ -773,7 +773,7 @@ await check('backdrop: the same options every frame draw nothing new', async () 
   let draws = 0;
   const draw = gl.drawArrays;
   gl.drawArrays = function (...args) { draws++; return draw.apply(this, args); };
-  const b = backdrop(cv, { clock: () => 5, onFrame: (bd) => bd.set({ fps: 0, density: 1, dim: 1, colors: ['#ff0000', '#00ff88'] }) });
+  const b = ascii(cv, { clock: () => 5, onFrame: (bd) => bd.set({ fps: 0, density: 1, dim: 1, colors: ['#ff0000', '#00ff88'] }) });
   await frames(3); draws = 0;
   await frames(6);
   b.stop(); cv.remove(); gl.drawArrays = draw;
@@ -909,7 +909,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     p.frame(64);
     const share = lit(read(cv).data, [0, 0, 0]), webgl = p.webgl;
     p.stop();
-    backdrop(cv, { paused: true }).stop();
+    ascii(cv, { paused: true }).stop();
     const q = obsidian(cv, { paused: true });
     q.frame(64);
     const after = lit(read(cv).data, [0, 0, 0]), webglAfter = q.webgl;
@@ -1063,13 +1063,13 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   await check('backdrop: at rest it draws fps × its two passes a second', async () => {
     const cv = fresh();
     let b, n0;
-    await faked(async () => { b = backdrop(cv, { fps: 30, adapt: false }); await frames(3); n0 = await passes(cv, second); });
+    await faked(async () => { b = ascii(cv, { fps: 30, adapt: false }); await frames(3); n0 = await passes(cv, second); });
     b.stop(); cv.remove();
     return Math.abs(n0.all - 60) <= 4 && n0.offscreen * 2 === n0.all ? true : `${n0.all} draws a second, ${n0.offscreen} of the field`;
   });
   // Paused, or at dim 0, with nothing changing: no frame is asked for at all; a change, a dim, a tint or a new size
   // asks again, and draws.
-  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+  for (const [name, make] of [['obsidian', obsidian], ['ascii', ascii]]) {
     await check(`${name}: paused and settled, or at dim 0, it asks for no frames; a change wakes it`, async () => {
       const before = queue.size, out = [];
       const cv = fresh(), b = make(cv, { paused: true });
@@ -1111,7 +1111,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   });
   // At dim 0 the screen is the background whatever the time: time passing draws nothing, and nothing of the field is
   // worked out; a dim above 0 draws again. The same for the ASCII backdrop, its mask still drawn.
-  for (const [name, make, passes] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 }), 4], ['backdrop', (cv) => backdrop(cv, { fps: 1000 }), 2]]) {
+  for (const [name, make, passes] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 }), 4], ['ascii', (cv) => ascii(cv, { fps: 1000 }), 2]]) {
     await check(`${name}: at dim 0 time passing draws nothing, and the background shows`, async () => {
       const cv = fresh(), b = make(cv);
       await frames(3);
@@ -1131,7 +1131,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
       return back >= passes ? true : `back at dim 1: ${back} draws in 3 frames`;
     });
   }
-  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+  for (const [name, make] of [['obsidian', obsidian], ['ascii', ascii]]) {
     await check(`${name}: no depth buffer`, () => {
       const cv = fresh(), b = make(cv, { paused: true });
       const depth = cv.getContext('webgl').getContextAttributes().depth;
@@ -1144,7 +1144,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
   const when = (b) => (b === obsidian ? 64 : 31);
   // Both backdrops live on a canvas the same way: a canvas out of the page lets go of its GPU context, and whichever
   // backdrop comes next to it gets it back, as either kind.
-  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+  for (const [name, make] of [['obsidian', obsidian], ['ascii', ascii]]) {
     await check(`${name}: a removed canvas lets go of its context; stopped in the page it keeps it`, async () => {
       const cv = fresh(), gl = cv.getContext('webgl');
       const a = make(cv, { paused: true });
@@ -1163,7 +1163,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
       return released && webgl && share > MIN && kept && later ? true : `released ${released}, back: webgl ${webgl}, drawn on ${share}; kept in the page ${kept}, let go once out ${later}`;
     });
   }
-  for (const [first, then, a, b] of [['backdrop', 'obsidian', backdrop, obsidian], ['obsidian', 'backdrop', obsidian, backdrop]]) {
+  for (const [first, then, a, b] of [['ascii', 'obsidian', ascii, obsidian], ['obsidian', 'ascii', obsidian, ascii]]) {
     await check(`${then} on a canvas whose ${first} let go of its context draws`, async () => {
       const cv = fresh();
       const one = a(cv, { paused: true });
@@ -1189,7 +1189,7 @@ await check('fonts: Inter Fallback keeps Inter\'s lines', async () => {
     });
   }
   // A shader that doesn't compile: the backdrop shows the background, and what it had made on the GPU is freed.
-  for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop]]) {
+  for (const [name, make] of [['obsidian', obsidian], ['ascii', ascii]]) {
     await check(`${name}: a shader that fails frees what was made`, async () => {
       const P = WebGLRenderingContext.prototype, real = { get: P.getShaderParameter, cp: P.createProgram, dp: P.deleteProgram, cs: P.createShader, ds: P.deleteShader };
       let fragments = 0, programs = 0, shaders = 0;
@@ -1263,10 +1263,12 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     return one.face === 'glyphs' && one.live === 1 && two.face === 'stone' && two.live === 0 ? true : `after the sweeps: ${one.face} ${one.live}, ${two.face} ${two.live}`;
   });
   // Nothing drawn at a sweep's edge (the user, 2026-12-06): no squares, no cyan ring; the wave, a clean circle, is the default.
-  await check('carve: a sweep\'s edge is the wave; there are no squares', async () => {
+  await check('carve: a sweep\'s edge is the wave alone; no other edge, no squares', async () => {
     const { SWEEP } = await import('../src/carve.js');
+    const src = await (await fetch('../src/carve.js')).text();
     const cv = fresh(), c = carve(cv), opts = c.options; c.stop(); cv.remove();
-    return SWEEP.edge === 'wave' && !('square' in opts) ? true : `SWEEP.edge ${SWEEP.edge}, square option ${'square' in opts}`;
+    const left = ['edge' in SWEEP && 'SWEEP.edge', 'square' in opts && 'a square option', /'melt'|uEdgeMode|EDGES/.test(src) && 'the melt edge'].filter(Boolean);
+    return left.length ? `still: ${left.join(', ')}` : true;
   });
   await check('carve: a sweep draws no colour of its own at its front (no cyan ring)', async () => {
     const src = await (await fetch('../src/carve.js')).text();
@@ -1413,7 +1415,7 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     P.getActiveUniform = function (...a) { if (!s.done) s.early.push('uniform'); return real.au.apply(this, a); };
     try { return await run(s); } finally { parallel = null; Object.assign(P, { getShaderParameter: real.sp, getProgramParameter: real.pp, getActiveUniform: real.au }); }
   };
-  for (const [name, make, t] of [['obsidian', obsidian, 64], ['backdrop', backdrop, 31]]) {
+  for (const [name, make, t] of [['obsidian', obsidian, 64], ['ascii', ascii, 31]]) {
     await check(`${name}: its programs made side by side, nothing is asked of them till they are done; then it draws`, () => sideBySide(async (s) => {
       const cv = fresh(), out = [];
       let shown = -1;
@@ -1477,7 +1479,7 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const warn = console.warn; console.warn = () => {};
     const out = [];
     try {
-      for (const [name, make] of [['obsidian', obsidian], ['backdrop', backdrop], ['carve', carve]]) {
+      for (const [name, make] of [['obsidian', obsidian], ['ascii', ascii], ['carve', carve]]) {
         fragments = programs = shaders = 0; s.done = false;
         const cv = fresh(), b = make(cv, { paused: true });
         s.done = true; await frames(3);
@@ -1567,7 +1569,7 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
 await check('backdrops: no layout read a frame; a new size is still drawn', async () => {
   const { obsidian } = await import('../src/obsidian.js'), { carve } = await import('../src/carve.js');
   const out = [];
-  for (const [name, make] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 })], ['backdrop', (cv) => backdrop(cv, { fps: 1000 })], ['carve', (cv) => carve(cv)]]) {
+  for (const [name, make] of [['obsidian', (cv) => obsidian(cv, { fps: 1000 })], ['ascii', (cv) => ascii(cv, { fps: 1000 })], ['carve', (cv) => carve(cv)]]) {
     const cv = fresh(), b = make(cv);
     await frames(3);
     const n = await layoutReads(() => frames(20));

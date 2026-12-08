@@ -1,8 +1,6 @@
 import type { Theme } from './field.js';
-/** Obsidian's own defaults: density 0.39, speed 0.57, brightness 0.88, relief 0.8, polish 11, spread 0.5, detail 0.5, fps 30. */
-export const OBSIDIAN: {
-  density: number; speed: number; brightness: number; relief: number; polish: number; spread: number; detail: number; fps: number;
-};
+/** Obsidian's own defaults: density 0.39, speed 0.57, brightness 0.88, fps 30. */
+export const OBSIDIAN: { density: number; speed: number; brightness: number; fps: number };
 export type ObsidianOptions = {
   /** dark: light on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;
@@ -18,18 +16,10 @@ export type ObsidianOptions = {
   speed?: number;
   /** How bright it is, as the eye takes it: 0 … 1. Default 0.88. */
   brightness?: number;
-  /** How steep the stone is. Default 0.8. */
-  relief?: number;
-  /** How small its highlights are (higher: finer, sharper). Default 11. */
-  polish?: number;
-  /** How far a highlight's colours part. Default 0.5. */
-  spread?: number;
   /** The share of the top that fades out (0: none). Default 0.14. */
   calm?: number;
   /** How much shows: 0 none … 1 all. Default 1. */
   dim?: number;
-  /** The share of the canvas px the field is drawn at, 0.05 … 1 (the rest is smoothed). Default 0.5 on a screen of 2 canvas px per CSS px; one with fewer gets as many more. */
-  detail?: number;
   /** Steps per second of the page's time, whatever the speed. Default 30. */
   fps?: number;
   /** The time in seconds, to drive it from outside. Default: its own clock. */
@@ -61,5 +51,5 @@ export type Obsidian = {
   /** Stop drawing and free what it holds on the GPU; the canvas may get a new one after. */
   stop(): void;
 };
-/** The obsidian backdrop: the field as the relief of a black, polished stone. Beside the ASCII one (backdrop.js). */
+/** The obsidian backdrop: the field as the relief of a black, polished stone. Beside the ASCII one (ascii.js). */
 export function obsidian(canvas: HTMLCanvasElement, options?: ObsidianOptions): Obsidian;

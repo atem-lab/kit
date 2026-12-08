@@ -4,8 +4,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 | File | What |
 |---|---|
-| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers, and `life`: what every backdrop is built of (the GPU context's comings and goings, the background, the tint and dim, keeping up on a slow machine). The *what*, not how it's drawn. |
-| `src/backdrop.js` | **The ASCII backdrop** (`ascii`, also `backdrop`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
+| `src/field.js` | **The field**: ATEM's flowing pattern as one GLSL source (`flow(p)`: at each point and moment a colour and how much ink), its colours, WebGL helpers, and `engine`: what every backdrop is built of (the GPU context's comings and goings, the background, the tint and dim, keeping up on a slow machine). The *what*, not how it's drawn. |
+| `src/ascii.js` | **The ASCII backdrop** (`ascii`): the field printed as glyphs (` .·:-=+*#%@`). Dark or light, colours, density and the rest adjustable, all with defaults. |
 | `src/obsidian.js` | **The obsidian backdrop** (`obsidian`): the field as the relief of a black, polished stone; only the ridges the light catches show. The same handle as the ASCII one. |
 | `src/carve.js` | **Carve** (`carve`): the field set in glyphs, made from the other two at once (obsidian's light, the ASCII forms); North Star's backdrop, and the sweep into it from the home page's obsidian. |
 | `src/pass.js` | **The pass** (`leave`, `arrive`, `reveal`): going from one page to the next as one movement, the field's time and the click handed on, the new page opening behind the sweep (a view transition between pages). |
@@ -15,21 +15,23 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Plus Jakarta Sans (the name: one variable file, weight 200–800, and one for Latin Extended), Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing) and link preview, drawn by `mark.js`. |
-| `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome (below). |
+| `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
+| `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome, the source and the small files (below). |
 | `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, carve and its sweep, the agent's moods, every mark. |
 
-Plain ES modules and CSS with TypeScript declarations, no build and no dependencies: they run as they are in a
-browser and in a bundler.
+Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
+bundler. The comments are for whoever reads `src/`; a page needn't download them, so `npm run build` makes each module
+small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 157 KB
+→ 67 KB for the nine). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
+`src/` and makes it small itself.
 
 ## The ASCII backdrop
 
-Its name is `ascii`; `backdrop` is the same function (the name it had first).
-
 ```js
-import { backdrop } from '@atem-lab/kit/backdrop.js';   // or { ascii }
+import { ascii } from '@atem-lab/kit/ascii.js';
 
-backdrop(canvas);                                    // the defaults: dark, the full ribbon of colours
-const b = backdrop(canvas, { theme: 'light' });      // ink printed on paper
+ascii(canvas);                                       // the defaults: dark, the full ribbon of colours
+const b = ascii(canvas, { theme: 'light' });         // ink printed on paper
 b.set({ density: 1.4, colors: ['#2de2e6', '#3d7bff'], speed: 0.5 });
 b.setTint('#e8264f', 0.82);                          // lean toward a colour, eased; setTint(null, 0) lets go
 b.setDim(0.5);                                       // how much shows, eased (set({ dim }) is at once)
@@ -54,7 +56,7 @@ b.stop();                                            // frees the GPU; the canva
 | `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · hold the last frame (`frame(t)` moves it; `set()` and resizes redraw it) | 30 · its own · false |
 | `field` | `false`: only empty cells (a mask still covers with them) | true |
 | `transparent` | a canvas that shows the page through where a mask leaves it open (set at creation) | false |
-| `onFrame` | called every animation frame before drawing, with `(backdrop, dt)`, with or without WebGL (while there is one, frames keep coming) | none |
+| `onFrame` | called every animation frame before drawing, with `(ascii, dt)`, with or without WebGL (while there is one, frames keep coming) | none |
 | `onDrawn` | called just after it has drawn a frame on its canvas, with `(backdrop)`: the canvas can be read then | none |
 | `adapt` | `false`: always at full detail, however slow the frames come (see below) | true |
 
@@ -95,8 +97,8 @@ before it can set `FIELD_DENSITY`, `FIELD_STOPS` (6) and `FIELD_STOP_COUNT`, and
 reads only the ink; its own names start with `field` or `FIELD_`). `flow(p)` is the field at `uTime`,
 `fieldFlow(p, time)` at any time; a clock that runs for hours goes through `fieldClock(t)`, which gives the time to draw
 and, for 30 s after each restart, the time before it to mix in. The two themes (`THEMES`: the page under it, how heavy
-the ink, the glyphs' weight) are in `field.js` too, and `backdrop.js` gives them on. So is `PRINT_GLSL` (the light
-theme's ink on paper, and linear light to sRGB), which the backdrops print with, and `life`, the parts they are all built
+the ink, the glyphs' weight) are in `field.js` too, and `ascii.js` gives them on. So is `PRINT_GLSL` (the light
+theme's ink on paper, and linear light to sRGB), which the backdrops print with, and `engine`, the parts they are all built
 of, so they live alike on a canvas.
 
 ## Obsidian
@@ -115,14 +117,14 @@ o.time;  o.at(120);                                  // the field's time now; it
 
 It takes `theme`, `background`, `colors`, `scale`, `calm`, `dim`, `clock`, `paused`, `onFrame`, `onDrawn` and `adapt` as the ASCII
 backdrop does, and has defaults of its own (`OBSIDIAN`): `density` 0.39 · `speed` 0.57 · `brightness` 0.88 (as the eye
-takes it, 0 … 1) · `relief` 0.8 · `polish` 11 · `spread` 0.5 · `detail` 0.5 · `fps` 30. `relief` is how steep the stone
-is, `polish` how small its highlights (higher: finer, sharper), `spread` how far their colours part. `speed` is how fast
+takes it, 0 … 1) · `fps` 30. The stone's own look (how steep it is, how small its highlights, how far their colours
+part) is fixed, as it was chosen. `speed` is how fast
 the flow goes, not how often it steps: the steps come `fps` times a second of the page's time, so a slow flow moves less
 each step, not less often. Its own clock starts 40 s in (the field's first moments are nearly empty). There is no mask,
 no glyph option and no `transparent`.
 
-The field itself is what costs, and it is smooth: it is worked out once a step, on a picture of `detail` of the canvas
-px (said for a screen of 2 canvas px per CSS px), as a height, and its colour on one a twelfth of that each way; the
+The field itself is what costs, and it is smooth: it is worked out once a step, on a picture of half the canvas
+px each way (said for a screen of 2 canvas px per CSS px), as a height, and its colour on one a twelfth of that each way; the
 stone is made from them, and the last step smooths it up to every canvas px. Where the field has no form its strands
 and colour aren't worked out, and where there is no ink neither is the stone's slope, nor on the dark theme the last
 step's light (the same picture, to the bit). On a 2560 × 1322 canvas (2x) a frame takes about 2.7 ms of an M1 Pro's GPU, more than half of it the field's
@@ -131,7 +133,7 @@ colour, the stone and the screen but not the height (the tint doesn't go into it
 nothing is drawn, at `dim` 0 nothing is drawn as time passes, and paused or at dim 0 it asks for no frames at all. `obsidian.js` needs `field.js`
 and nothing else.
 
-It holds up as the ASCII backdrop does, being built of the same parts (`life` in `field.js`): without WebGL the
+It holds up as the ASCII backdrop does, being built of the same parts (`engine` in `field.js`): without WebGL the
 canvas shows the background and `onFrame` still runs; a lost GPU context is rebuilt when it comes back; a canvas takes
 a new one after `stop()`, or after an ASCII backdrop (and an ASCII backdrop after it), the background it set following
 the theme; a canvas stopped out of the page lets go of its GPU context, and the next backdrop on it takes it back; a
@@ -142,7 +144,9 @@ machine that can't keep up gets half the canvas px, then fewer draws (`quality`)
 The field set in glyphs, made from the other two backdrops at once: obsidian gives the light, the ASCII one the forms.
 Both draw on one clock in carve's own GPU context, each into a picture of its own, and carve reads those pictures each
 step as they are (one context, not three, and nothing copied from a canvas to the GPU: it was 37 MB a step on a
-2880 × 1626 canvas, 1.1 GB a second): a cell's value is the whole cell's light, eased over time (a glyph grows `. : - =` and fades the same
+2880 × 1626 canvas, 1.1 GB a second; where the stone doesn't show, the glyphs' face with no sweep, those two pictures
+are only the sixteen points a cell reads, each as the whole picture would read there: a step 4.5 → 3.8 ms on an M1
+Pro at that size): a cell's value is the whole cell's light, eased over time (a glyph grows `. : - =` and fades the same
 way, it never pops) and smoothed with its neighbours (a lone bright cell melts into the ones round it); the glyph rises
 on a ramp that stops at `#`, as bright as it is heavy, in the field's colour.
 
@@ -162,12 +166,11 @@ own rather than easing on from the last ones shown: for a carve made paused (on 
 built and ready, so it starts at once. `live` runs from the home page's calm (0: obsidian's pace, few muted
 forms) to North Star's own life (1: about twice the pace, the forms denser, the field's own colours); a sweep takes it
 along with the wave (to 0 going to the stone, to 1 to the glyphs), so the change hides in it. A sweep (`SWEEP`) takes
-1.4 s, fast out and settling, from the point out in a circle; its edge is a clean circle with nothing drawn at the front (`'wave'`) or the stone set
-in glyphs first (`'melt'`). A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
+1.4 s, fast out and settling, from the point out in a circle; its edge is a clean circle with nothing drawn at the front. A sweep moves by the frames it draws, at most 50 ms of its time a frame, so a slow frame slows it and never skips
 it; between the field's steps only the glyphs are drawn again. `step(k)` is told each frame where it is, and 1 at its
 end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and the new page opens with the wave. Its stone is obsidian's to the pixel, so a page can hand the field to an obsidian backdrop (or
 take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs, all in its one WebGL context), 30 steps a second.
-It holds up as the others do, built of the same `life`: no WebGL, a lost context (the two it is drawn from are built
+It holds up as the others do, built of the same `engine`: no WebGL, a lost context (the two it is drawn from are built
 again with it), a canvas out of the page. Its programs (its own and the two backdrops', eight) are compiled side by
 side as theirs are; a sweep asked for before they are done waits for them (its time starts with its first frame), and
 a carve made paused on a hover is built and has drawn its first frame by the time it is started.
@@ -288,7 +291,7 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 
 - One colour per product, the one in `tokens.js`.
 - The colour cursor never blinks: the field is its motion.
-- Defaults work alone: `backdrop(canvas)` and `agent(canvas)` need nothing else.
+- Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
 - Fonts load from the same origin as the page: no third party sees a visit.
 
@@ -297,19 +300,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.16.0
+npm install github:atem-lab/kit#v0.17.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.16.0        # in the site's repo: fetches the tag into /kit/v0.16.0/
+scripts/kit.sh v0.17.0        # in the site's repo: fetches the tag into /kit/v0.17.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.16.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.17.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.16.0/src/obsidian.js';   // or { ascii } from …/backdrop.js
+  import { obsidian } from '/kit/v0.17.0/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -320,10 +323,11 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.16.0 && git push origin main v0.16.0`.
-   CI checks it again, and a tag gets a release with every product's icons (`icons.zip`).
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.17.0 && git push origin main v0.17.0`.
+   CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
+   (`min.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.16.0`, on atem-lab.com `scripts/kit.sh v0.16.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.17.0`, on atem-lab.com `scripts/kit.sh v0.17.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -374,7 +378,8 @@ meet another version's.
   glyphs. Obsidian's `time` says its clock and `at(t)` goes on from t.
 - **Every frame**: no backdrop reads its canvas's CSS box in a frame (a layout read), and a resize is still drawn.
   A mirror copied from `onDrawn` reads nothing back.
-- **Bytes**: each module and all the fonts within a budget (`check.mjs`).
+- **Bytes**: each small module and all the fonts within a budget (`check.mjs`).
+- **The small files**: every check again on `dist/min/src`, named `min: …`.
 - **The pass**: a modified click, another button or another site is left to the browser; `arrive()` reads the
   address once and takes it out, and not a stale one or another hash.
 - **A mask**: all covered draws every cell, half revealed about half; an open cell shows the background, or on a

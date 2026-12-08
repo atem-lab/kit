@@ -40,11 +40,11 @@ export function quad(gl: WebGLRenderingContext): WebGLBuffer | null;
 export const PRINT_GLSL: string;
 type Options = Record<string, unknown>;
 /** The parts the ASCII backdrop and obsidian are built of, so they behave alike; not needed to use either. */
-export const life: {
+export const engine: {
   /** The canvas's WebGL context for a backdrop: one a backdrop let go of is asked back; call `restored()` on webglcontextrestored and `release()` at stop() (a canvas out of the page lets go of its context, one in it once it leaves). */
-  claim(canvas: HTMLCanvasElement, attributes?: WebGLContextAttributes): { gl: WebGLRenderingContext | null; alpha: boolean; restored(): void; release(): void };
+  takeContext(canvas: HTMLCanvasElement, attributes?: WebGLContextAttributes): { gl: WebGLRenderingContext | null; alpha: boolean; restored(): void; release(): void };
   /** The page under a backdrop: paint(background, theme) sets it on the canvas (only one a backdrop set is kept up to date) and gives it back in linear light. */
-  ground(canvas: HTMLCanvasElement, transparent?: boolean): (background: string | undefined, theme: { background: string }) => [number, number, number];
+  canvasBackground(canvas: HTMLCanvasElement, transparent?: boolean): (background: string | undefined, theme: { background: string }) => [number, number, number];
   /** The tint and the dim, eased by time (~160 ms). */
   easing(): {
     tint: { rgb: number[]; to: number[]; mix: number; target: number };
@@ -60,7 +60,7 @@ export const life: {
     from(at: number): void;
   };
   /** Keeping up on a slow machine: half the canvas px, then at most 12 draws a second. */
-  pacer(): { readonly fine: number; readonly quality: number; measure(dt: number, options: { adapt?: boolean; paused?: boolean }): boolean; may(at: number): boolean; drawn(at: number, onGpu: boolean): void; rested(): void };
+  slowMachine(): { readonly fine: number; readonly quality: number; measure(dt: number, options: { adapt?: boolean; paused?: boolean }): boolean; may(at: number): boolean; drawn(at: number, onGpu: boolean): void; rested(): void };
   /** The canvas sized to its CSS box at 1–2 canvas px per CSS px, times `fine`. */
   sizeCanvas(canvas: HTMLCanvasElement, fine: number): { dpr: number; w: number; h: number; changed: boolean };
   num(v: unknown, min: number, fallback: number): number;
@@ -68,11 +68,11 @@ export const life: {
   defaulted<T extends Options>(next: T, defaults: Options): T;
   hook(f: (...args: any[]) => void, ...args: unknown[]): void;
   /** Animation frames asked for only while frame(at) says to go on; wake() asks again; a new size of the canvas (or window) is told to resized(), and a resting loop runs a frame then. */
-  loop(canvas: HTMLCanvasElement, frame: (at: number) => boolean, resized?: () => void): { wake(): void; readonly waiting: boolean; stop(): void };
+  frameLoop(canvas: HTMLCanvasElement, frame: (at: number) => boolean, resized?: () => void): { wake(): void; readonly waiting: boolean; stop(): void };
   /** The frames of a backdrop on its own clock (the ASCII one and obsidian): it rests while paused, at dim 0 or without WebGL, with nothing changed, nothing easing and no onFrame. */
-  ticker(canvas: HTMLCanvasElement, backdrop: {
+  frameClock(canvas: HTMLCanvasElement, backdrop: {
     options(): { paused?: boolean; clock?: (() => number) | null; onFrame?: ((...args: any[]) => void) | null; adapt?: boolean };
-    pace: ReturnType<typeof life.pacer>; eased: ReturnType<typeof life.easing>; api: unknown; start: number;
+    slow: ReturnType<typeof engine.slowMachine>; eased: ReturnType<typeof engine.easing>; api: unknown; start: number;
     resize(): void; render(t: number): void; speed(): number; moment(flowed: number, at: number): number; still(): boolean; onGpu(): boolean;
   }): { touch(): void; wake(): void; draw(t: number): void; readonly last: number; flowed: number; readonly waiting: boolean; stop(): void };
   /**
@@ -81,18 +81,8 @@ export const life: {
    * side by side where the context can (KHR_parallel_shader_compile), nothing asked of them till the driver is done (asked each animation frame),
    * then build; `pending` meanwhile; ready() builds it now, waiting for the compiler. Without the extension they are made at once, one by one.
    */
-  keep<G>(canvas: HTMLCanvasElement, hold: { gl: WebGLRenderingContext | null; restored(): void; release(): void }, what: string, build: (made?: Program[]) => G, free: (gpu: G) => void, built?: (gpu: G) => void, shaders?: () => [string, string?][]): { readonly gpu: G | null; readonly pending: boolean; make(): void; ready(): boolean; stop(): void };
-  /** Parts drawn in another's context into pictures of their own (carve's obsidian and ASCII backdrop): made with the option `[life.inside]: room`, their programs made, built, freed and rebuilt with the owner's (shaders(), build(made), free(), drop() on a lost context). The owner sets room.size() to give them { w, h, dpr, changed }. */
-  room(gl: WebGLRenderingContext | null): {
-    gl: WebGLRenderingContext | null;
-    size?: () => { w: number; h: number; dpr: number; changed: boolean };
-    adopt<G>(sources: readonly string[], build: (made: Program[]) => G, free: (gpu: G) => void, built?: (gpu: G) => void): { readonly gpu: G | null; readonly pending: boolean; make(): void; ready(): boolean; stop(): void };
-    shaders(): [string][];
-    build(made: Program[]): void;
-    free(): void;
-    drop(): void;
-  };
-  /** The option key a part drawn inside another's context is given its room under. */
-  readonly inside: unique symbol;
+  gpuResources<G>(canvas: HTMLCanvasElement, context: { gl: WebGLRenderingContext | null; restored(): void; release(): void }, what: string, build: (made?: Program[]) => G, free: (gpu: G) => void, built?: (gpu: G) => void, shaders?: () => [string, string?][]): { readonly gpu: G | null; readonly pending: boolean; make(): void; ready(): boolean; stop(): void };
+  /** The option key a part drawn inside another's context is given its host under (carve's obsidian and ASCII backdrop, in carve). */
+  readonly hosted: unique symbol;
 };
 type Program = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
