@@ -55,6 +55,14 @@ let parallel = null;
   P.getExtension = function (name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? parallel(this, get.call(this, name)) : null) : get.call(this, name); };
 }
 
+// Every context here says it is a graphics card, so the checks of giving way start from full detail wherever they run
+// (CI draws in SwiftShader, which a backdrop knows and starts at half for). Starting at half on a software one has its
+// own check, on stand-in contexts.
+for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+  const get = P.getParameter;
+  P.getParameter = function (p) { return p === 0x1f01 || p === 0x9246 ? 'check: a graphics card' : get.call(this, p); };
+}
+
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
