@@ -14,7 +14,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Plus Jakarta Sans (the name: one variable file, weight 200–800, and one for Latin Extended), Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
-| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing) and link preview, drawn by `mark.js`. |
+| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview, drawn by `mark.js`. |
 | `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome, the source and the small files (below). |
 | `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, carve and its sweep, the agent's moods, every mark. |
@@ -305,19 +305,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.18.1
+npm install github:atem-lab/kit#v0.18.2
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.18.1        # in the site's repo: fetches the tag into /kit/v0.18.1/
+scripts/kit.sh v0.18.2        # in the site's repo: fetches the tag into /kit/v0.18.2/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.18.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.18.2/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.18.1/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.18.2/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -328,11 +328,11 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.1 && git push origin main v0.18.1`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.2 && git push origin main v0.18.2`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
    (`min.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.18.1`, on atem-lab.com `scripts/kit.sh v0.18.1` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.18.2`, on atem-lab.com `scripts/kit.sh v0.18.2` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

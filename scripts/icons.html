@@ -24,6 +24,23 @@ for (const p of Object.keys(mark.products)) {
   const m = 512 / 1.04, probe = document.createElement('canvas').getContext('2d');
   const w = Math.ceil(mark.wordWidth(probe, { m, product: p }));
   for (const light of [false, true]) out[`${dir}logo${light ? '-light' : ''}.png`] = png(w, 512, (ctx) => mark.word(ctx, { m, base: 0.86 * m, product: p, variant: 'colour', light }));
+  // The same logo on a ground, ready to drop anywhere: black or white, the same margin on every side of the ink
+  // (a quarter of the ink's height), so it sits in the middle whatever empty room the drawing box has.
+  for (const light of [false, true]) {
+    const c = document.createElement('canvas'); c.width = w; c.height = 512;
+    const cx = c.getContext('2d');
+    mark.word(cx, { m, base: 0.86 * m, product: p, variant: 'colour', light });
+    const a = cx.getImageData(0, 0, w, 512).data;
+    let x0 = w, y0 = 512, x1 = 0, y1 = 0;
+    for (let y = 0; y < 512; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 8) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const iw = x1 - x0 + 1, ih = y1 - y0 + 1, pad = Math.round(ih / 4);
+    out[`${dir}logo-on-${light ? 'white' : 'black'}.png`] = png(iw + 2 * pad, ih + 2 * pad, (ctx) => {
+      ctx.fillStyle = light ? '#ffffff' : '#000000'; ctx.fillRect(0, 0, iw + 2 * pad, ih + 2 * pad);
+      ctx.drawImage(c, x0, y0, iw, ih, pad, pad, iw, ih);
+    });
+  }
   out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
 }
 document.getElementById('out').textContent = JSON.stringify(out);
