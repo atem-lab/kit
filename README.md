@@ -17,6 +17,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview, drawn by `mark.js`. |
 | `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome, the source and the small files (below). |
+| `banners/` | **Banners**: obsidian at its soft, coloured best, for LinkedIn's covers (`linkedin-company.png` 4224 × 716, `linkedin-personal.png` 4752 × 1188, and `linkedin-personal-logo.png`: that one turned, with ATEM's logo). Chosen frames, kept as files (below). |
 | `demo.html` | `npm run demo`: every ASCII backdrop option live with its code, obsidian, carve and its sweep, the agent's moods, every mark. |
 
 Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
@@ -291,6 +292,22 @@ requestAnimationFrame(frame);
 A page with many marks redraws a solid one only when `blinkOn(t)` turns, a colour one once (`demo.html` does).
 
 The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `variant: 'fav'` with `mode: 'bleed'`.
+
+## Banners
+
+Two frames of obsidian chosen by eye (and one of them with the logo) (2026-12-10) for LinkedIn's covers, kept as they were drawn rather than drawn
+again: a frame of the field depends on the GPU, so a file is the only way to keep the one chosen. Both are the same
+recipe at two sizes:
+
+- `linkedin-company.png`: a company page's cover (1128 × 191), drawn at 2112 × 358 CSS px, 2 canvas px each → 4224 × 716.
+- `linkedin-personal.png`: a personal profile's cover (1584 × 396), drawn at 2376 × 594 CSS px → 4752 × 1188.
+- `linkedin-personal-logo.png`: the same turned 180° (its calm side to the lower right) and ATEM's logo (`logo.png`,
+  trimmed to its ink) set there: 15 % of the width, its right and bottom edges 11 % of the height in.
+
+The recipe: `obsidian(canvas, { theme: 'dark', calm: 0, density: 0.6, scale: 1.5, brightness: 0.95, adapt: false })`
+at the field's time 40 (`at(40)`), with the stone's colour taken further than obsidian takes it: in its stone shader the
+field's colour is mixed in at 0.7 (obsidian: 0.55), then the highlight's saturation × 1.3 and its light × 1.1. Those
+three are not options of `obsidian.js`; they were changed in a copy for these files.
 
 ## Rules
 
