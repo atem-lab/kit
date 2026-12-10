@@ -175,7 +175,7 @@ export function obsidian(canvas, options = {}) {
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background);
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
   const context = host ? null : takeContext(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = host ? host.gl : context.gl;
-  const paint = host ? (_, th) => hexLin(th.background) : canvasBackground(canvas), eased = easing(), { tint, dim } = eased, slow = slowMachine();
+  const paint = host ? (_, th) => hexLin(th.background) : canvasBackground(canvas), eased = easing(), { tint, dim } = eased, slow = slowMachine(gl);
 
   // Everything on the GPU, built at the start (once its programs are made) and again when a lost context comes back: a
   // program for each step, and a picture for each step but the last (inside carve, the last too).

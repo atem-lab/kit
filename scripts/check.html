@@ -154,6 +154,18 @@ await check('backdrop: a new speed goes on from where it is', async () => {
 });
 // A machine that can't keep up: time made to pass 100 ms a frame. After two such seconds the canvas has half its px,
 // and told not to give way it is back at full.
+await check('a software WebGL starts at half the canvas px and stays; a graphics card at full', async () => {
+  const { engine } = await import('../src/field.js');
+  const gl = (renderer) => ({ RENDERER: 7937, getExtension: () => null, getParameter: () => renderer });
+  const o = { adapt: true, paused: false };
+  const soft = engine.slowMachine(gl('Google SwiftShader')), card = engine.slowMachine(gl('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro)'));
+  // Smooth frames for long enough that a slowed one would try full detail again.
+  for (let at = 0; at < 30000; at += 16) { soft.drawn(at, true); soft.measure(16, o); }
+  const none = engine.slowMachine(null);
+  return soft.quality === 0.5 && card.quality === 1 && none.quality === 1 && engine.slowMachine(gl('llvmpipe (LLVM 15.0.7, 256 bits)')).quality === 0.5
+    ? true : `software ${soft.quality}, a card ${card.quality}, none ${none.quality}`;
+});
+
 await check('backdrop: gives way when its frames come slow, and not when told not to', async () => {
   const cv = fresh();
   const b = ascii(cv, { fps: 1000 });

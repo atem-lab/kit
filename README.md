@@ -68,8 +68,9 @@ dissolving into the page this way.
 It gives way on a machine that can't keep up (no graphics card, so every pixel is the processor's work): when its
 frames have come slower than 20 a second for two seconds it draws at half the canvas px (a quarter of the pixels, the
 glyphs as big as before, softer), and if that is still too slow, at most 12 times a second. Once, after ten smooth
-seconds, it tries one step finer again; slow a second time, it stays. `b.quality` says where it is (1, 0.5, 0.25);
-`adapt: false` keeps it at full.
+seconds, it tries one step finer again; slow a second time, it stays. A WebGL the browser draws in software (SwiftShader,
+llvmpipe) is known at once: it starts at half the canvas px and never tries full. `b.quality` says where it is (1, 0.5,
+0.25); `adapt: false` keeps it at full.
 
 It asks for animation frames only while one could show something new: paused, or at `dim` 0, with nothing changed,
 nothing easing and no `onFrame`, it asks for none until `set()`, `setTint()`, `setDim()`, `setMask()`, `at()` or a new
@@ -304,19 +305,19 @@ The favicon is the colour cursor alone, with nothing under it: the whole height 
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.18.0
+npm install github:atem-lab/kit#v0.18.1
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.18.0        # in the site's repo: fetches the tag into /kit/v0.18.0/
+scripts/kit.sh v0.18.1        # in the site's repo: fetches the tag into /kit/v0.18.1/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.18.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.18.1/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.18.0/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.18.1/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -327,11 +328,11 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.0 && git push origin main v0.18.0`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.1 && git push origin main v0.18.1`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
    (`min.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.18.0`, on atem-lab.com `scripts/kit.sh v0.18.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.18.1`, on atem-lab.com `scripts/kit.sh v0.18.1` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

@@ -142,7 +142,7 @@ export function ascii(canvas, options = {}) {
   // A canvas keeps the context it was first given: one made without alpha can't show the page through.
   const transparent = !!options.transparent && alpha;
   if (options.transparent && !alpha) console.warn('@atem-lab/kit: this canvas had an ASCII backdrop without `transparent` before; it stays opaque.');
-  const paint = host ? (_, th) => hexLin(th.background) : canvasBackground(canvas, transparent), eased = easing(), { tint, dim } = eased, slow = slowMachine();
+  const paint = host ? (_, th) => hexLin(th.background) : canvasBackground(canvas, transparent), eased = easing(), { tint, dim } = eased, slow = slowMachine(gl);
 
   // Glyph atlas: white glyphs on black, one 64 px square each, drawn on a 2D canvas and uploaded.
   const atlasCanvas = document.createElement('canvas');

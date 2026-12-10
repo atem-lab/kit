@@ -222,7 +222,7 @@ export function carve(canvas, options = {}) {
   const context = takeContext(canvas, { antialias: false, alpha: !!o.transparent, depth: false, stencil: false, premultipliedAlpha: true });
   const gl = context.gl, transparent = !!o.transparent && context.alpha;
   if (o.transparent && !context.alpha) console.warn('@atem-lab/kit: this canvas had a backdrop without `transparent` before; it stays opaque.');
-  const paint = canvasBackground(canvas, transparent), eased = easing(), slow = slowMachine();
+  const paint = canvasBackground(canvas, transparent), eased = easing(), slow = slowMachine(gl);
   eased.dimAt(o.dim);
   let paper = paint(o.background, THEMES[o.theme]);
   const mask = { mode: 0, progress: 0 };

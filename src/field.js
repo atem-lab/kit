@@ -514,8 +514,20 @@ function easing() {
 // also at most SPARSE_FPS draws a second). One try back, after CALM_MS of frames under SMOOTH_MS; too slow again after
 // it and the level stays.
 const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
-function slowMachine() {
-  let level = 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = false;
+// A WebGL drawn by the processor, not a graphics card (Chrome's SwiftShader, Mesa's llvmpipe, Windows' basic
+// renderer): its frames are several times dearer, and its first ones stall the page while the shaders compile.
+const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+function softwareGl(gl) {
+  if (!gl) return false;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return SOFTWARE_GL.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+}
+
+// `gl`: on a software one it starts at half the canvas px and stays there (never tries full detail), rather than
+// measuring its way down while the page can't answer.
+function slowMachine(gl) {
+  const soft = softwareGl(gl);
+  let level = soft ? 1 : 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = soft;
   return {
     /** The share of the canvas px drawn: 1, or 0.5 on a slow machine. */
     get fine() { return level ? 0.5 : 1; },
