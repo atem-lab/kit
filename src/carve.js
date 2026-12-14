@@ -280,7 +280,8 @@ export function carve(canvas, options = {}) {
     const gpu = resources.gpu;
     if (!gpu) return;
     // (the canvas px per CSS px as the canvas's CSS box, measured on a resize, gives it)
-    const s = settings(o.live), w = canvas.width, h = canvas.height, dpr = w / Math.max(1, cssBox(canvas).w), cpx = o.cell * dpr;
+    // A cell is a whole number of canvas px, so every glyph falls on the px alike (at 1.8 px a CSS px, 16 rather than 16.2).
+    const s = settings(o.live), w = canvas.width, h = canvas.height, dpr = w / Math.max(1, cssBox(canvas).w), cpx = Math.max(1, Math.round(o.cell * dpr));
     const gw = Math.ceil(w / cpx), gh = Math.ceil(h / cpx);
     const common = (u) => { gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uGrid, gw, gh); gl.uniform1f(u.uCell, cpx); gl.uniform1f(u.uLight, o.theme === 'light' ? 1 : 0); gl.uniform3fv(u.uPaper, paper); };
     // Where the stone doesn't show (the glyphs' face, no sweep) its two parts draw only the points the cells read; where it

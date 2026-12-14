@@ -174,6 +174,20 @@ await check('a software WebGL starts at half the canvas px and stays; a graphics
     ? true : `software ${soft.quality}, a card ${card.quality}, none ${none.quality}`;
 });
 
+// A zoomed page (90 %: 1.8 screen px a CSS px) or a box a fraction of a CSS px wide: the canvas takes the screen px the
+// browser says it covers, not its CSS box times the px ratio rounded (a px short, stretched by the browser into noise).
+await check('backdrop: the canvas takes the screen px the browser says it covers', async () => {
+  const cv = fresh();
+  const b = ascii(cv);
+  await frames(2);
+  const ob = [...observers].find((o) => o.boxes.has(cv));
+  ob.cb([{ target: cv, contentRect: { width: 1200.44, height: 700.3 }, devicePixelContentBoxSize: [{ inlineSize: 2161, blockSize: 1261 }] }], ob);
+  await frames(1);
+  const got = `${cv.width}x${cv.height}`;
+  b.stop();
+  return got === '2161x1261' ? true : got;
+});
+
 await check('backdrop: gives way when its frames come slow, and not when told not to', async () => {
   const cv = fresh();
   const b = ascii(cv, { fps: 1000 });

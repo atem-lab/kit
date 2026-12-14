@@ -559,17 +559,22 @@ function slowMachine(gl) {
   };
 }
 
-// A canvas's CSS box (clientWidth, clientHeight) as last measured where the page was laid out anyway: when the
-// browser told of a new size (loop's ResizeObserver) or the window changed. Reading it from the canvas each frame would
-// make the browser lay the page out each frame.
+// A canvas's CSS box as last measured where the page was laid out anyway: when the browser told of a new size (loop's
+// ResizeObserver) or the window changed. Reading it from the canvas each frame would make the browser lay the page out
+// each frame. Told by the ResizeObserver it is the box as laid out (a fraction of a CSS px kept) and, where the browser
+// says it, the screen px it covers (dw, dh).
 const boxes = new WeakMap();
 // The canvas's CSS box: the one measured, else read now.
 function cssBox(canvas) { return boxes.get(canvas) || { w: canvas.clientWidth, h: canvas.clientHeight }; }
 
-// The canvas follows its CSS box at 1–2 canvas px per CSS px, times `fine`.
+// The canvas follows its CSS box at 1–2 canvas px per CSS px, times `fine`. Where the browser has said the screen px
+// the canvas covers, it takes exactly those: a box a fraction of a CSS px wide, or a zoomed page (90 %: 1.8 px a CSS
+// px), would otherwise give a canvas a px short of its place, stretched by the browser to fit it, every glyph blurred
+// a little differently into noise.
 function sizeCanvas(canvas, fine) {
-  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2) * fine, b = cssBox(canvas);
-  const w = Math.max(1, Math.round(b.w * dpr)), h = Math.max(1, Math.round(b.h * dpr));
+  const b = cssBox(canvas), k = b.dh > 0 && b.dw / b.w;
+  const exact = k >= 1 && k <= 2, dpr = (exact ? k : Math.min(Math.max(window.devicePixelRatio || 1, 1), 2)) * fine;
+  const w = Math.max(1, Math.round(exact ? b.dw * fine : b.w * dpr)), h = Math.max(1, Math.round(exact ? b.dh * fine : b.h * dpr));
   const changed = canvas.width !== w || canvas.height !== h;
   if (changed) { canvas.width = w; canvas.height = h; }
   return { dpr, w, h, changed };
@@ -596,10 +601,13 @@ function frameLoop(canvas, frame, resized = () => {}) {
   let raf = 0, stopped = false, watch = null, screen = null;
   const run = () => { raf = 0; if (!stopped && frame(performance.now()) && !raf && !stopped) raf = requestAnimationFrame(run); };
   const wake = () => { if (!raf && !stopped) raf = requestAnimationFrame(run); };
-  const sized = () => {
+  const sized = (entries) => {
     if (stopped) return;
     const was = boxes.get(canvas);
-    if (watch) boxes.set(canvas, { w: canvas.clientWidth, h: canvas.clientHeight });
+    // From the ResizeObserver (it watches this canvas alone): the box as laid out and its screen px; from the window's
+    // own events, which come before it, the CSS box only when nothing has been told yet (the observer follows).
+    const told = entries && entries[0], r = told && told.contentRect, dev = told && told.devicePixelContentBoxSize;
+    if (told || (watch && !was)) boxes.set(canvas, r ? { w: r.width, h: r.height, dw: dev ? dev[0].inlineSize : 0, dh: dev ? dev[0].blockSize : 0 } : { w: canvas.clientWidth, h: canvas.clientHeight });
     const now = boxes.get(canvas);
     resized();
     // A new box is drawn now, in the frame that shows it (this frame's own has already run, on the old one); a resting
