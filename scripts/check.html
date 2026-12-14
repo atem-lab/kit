@@ -1304,6 +1304,19 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     const left = ['edge' in SWEEP && 'SWEEP.edge', 'square' in opts && 'a square option', /'melt'|uEdgeMode|EDGES/.test(src) && 'the melt edge'].filter(Boolean);
     return left.length ? `still: ${left.join(', ')}` : true;
   });
+  // An outside clock is used as it is; pace() is what carve's own clock runs at, so a page can keep it (North Star, 2026-12-14).
+  await check('carve: pace() is the pace of its own clock', async () => {
+    const { pace } = await import('../src/carve.js');
+    const cv = fresh(), c = carve(cv), real = performance.now;
+    let fake = real.call(performance), a, b;
+    try {
+      performance.now = () => fake;
+      const second = async () => { for (let k = 0; k < 60; k++) { fake += 1000 / 60; await frames(1); } };
+      await second(); a = c.time; await second(); await second(); b = c.time;
+    } finally { performance.now = real; c.stop(); cv.remove(); }
+    const rate = (b - a) / 2, want = pace(1), ends = Math.abs(pace(1) - 1.3) < 1e-9 && Math.abs(pace(0) - 0.57) < 1e-9;
+    return ends && Math.abs(rate - want) < 0.05 ? true : `own clock ${rate.toFixed(3)} a second, pace() ${want}, pace(0) ${pace(0)}`;
+  });
   await check('carve: a sweep draws no colour of its own at its front (no cyan ring)', async () => {
     const src = await (await fetch('../src/carve.js')).text();
     const own = ['#2de2e6', '#0095ad', 'uEdge;', 'ring ='].filter((x) => src.includes(x));

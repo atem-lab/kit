@@ -1,6 +1,8 @@
 import type { Theme } from './field.js';
 /** A sweep's defaults: 1.4 s. Its edge is a clean circle (the wave): nothing drawn at the front. */
 export const SWEEP: { duration: number };
+/** How many of the field's seconds pass in a second at `live` (default 1): its own clock's pace (1.3 at 1, 0.57 at 0). An outside `clock` is used as it is: multiply its seconds by this for the same pace. */
+export function pace(live?: number): number;
 export type CarveOptions = {
   /** dark: glyphs on black; light: ink printed on paper. Default 'dark'. */
   theme?: Theme;
@@ -16,7 +18,7 @@ export type CarveOptions = {
   dim?: number;
   /** true: hold still; frame(t) draws a moment. Default false. */
   paused?: boolean;
-  /** The field's time from outside, in seconds, used as it is (its own steps). Default: its own clock. */
+  /** The field's time from outside, in seconds, used as it is (its own steps; times `pace()` for carve's own pace). Default: its own clock. */
   clock?: (() => number) | null;
   /** Called every animation frame before drawing, with or without WebGL (while there is one, frames keep coming). */
   onFrame?: ((carve: Carve, dt: number) => void) | null;

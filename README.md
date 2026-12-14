@@ -163,7 +163,8 @@ c.setDim(0.25);  c.time;  c.stop();
 
 Options: `theme` (dark, light) · `cell` 9 (CSS px) · `live` 1 · `face` `'glyphs'` or `'stone'` · `start` 40 (the
 field's time to start at) · `dim` 1 · `paused`, and as the ASCII backdrop has them (what North Star's backdrop and its
-loading curtain need): `clock` (the time from outside) · `onFrame(carve, dt)` · `background` · `field` (false: empty
+loading curtain need): `clock` (the time from outside, used as it is: `() => seconds() * pace()` keeps carve's own pace,
+`pace(live)` the field's seconds a second, 1.3 at `live` 1) · `onFrame(carve, dt)` · `background` · `field` (false: empty
 cells) · `transparent` (at creation) with `setMask(mode, progress)` · `font` · `adapt` (false: never gives way; on a
 slow machine it draws at half the canvas px, then less often, `quality` says which). A set() of the same values redraws
 nothing, and a dim alone only the glyphs. `set({ start, fresh: true })` starts the glyphs from that moment's
@@ -322,19 +323,19 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.18.3
+npm install github:atem-lab/kit#v0.18.4
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.18.3        # in the site's repo: fetches the tag into /kit/v0.18.3/
+scripts/kit.sh v0.18.4        # in the site's repo: fetches the tag into /kit/v0.18.4/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.18.3/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.18.4/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.18.3/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.18.4/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -345,11 +346,11 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.3 && git push origin main v0.18.3`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.4 && git push origin main v0.18.4`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
    (`min.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.18.3`, on atem-lab.com `scripts/kit.sh v0.18.3` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.18.4`, on atem-lab.com `scripts/kit.sh v0.18.4` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

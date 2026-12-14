@@ -203,6 +203,9 @@ const VS = 'attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0
 
 /** Where `live` puts each setting, between the home page's calm and North Star's life. */
 const settings = (live) => { const e = live * live * (3 - 2 * live), r = {}; for (const k in CALM) r[k] = CALM[k] + (LIVE[k] - CALM[k]) * e; return r; };
+/** How many of the field's seconds pass in a second at `live` (1 by default): its own clock's pace. An outside clock
+ * (`clock`) is used as it is, so a page that gives one and wants carve's own pace multiplies its seconds by this. */
+export const pace = (live = 1) => settings(live).speed;
 
 export function carve(canvas, options = {}) {
   const o = { ...DEFAULTS };
