@@ -1,6 +1,6 @@
 {
   "name": "@atem-lab/kit",
-  "version": "0.18.4",
+  "version": "0.18.5",
   "description": "ATEM's shared pieces: the field and its backdrops (ascii, obsidian, carve), the pass between pages, the agent, the mark, tokens and fonts.",
   "type": "module",
   "sideEffects": [
@@ -18,6 +18,10 @@
     "./mark.js": {
       "types": "./src/mark.d.ts",
       "default": "./src/mark.js"
+    },
+    "./name.js": {
+      "types": "./src/name.d.ts",
+      "default": "./src/name.js"
     },
     "./tokens.js": {
       "types": "./src/tokens.d.ts",

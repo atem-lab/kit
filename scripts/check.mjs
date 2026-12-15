@@ -28,7 +28,7 @@ for (const [m, names] of Object.entries(exports)) {
 // slow machine's way).
 const BUDGET = {
   'dist/min/src/field.js': 17000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
-  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5500, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4000,
+  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5700, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4000,
   'dist/min/src/tokens.js': 800,
 };
 const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files

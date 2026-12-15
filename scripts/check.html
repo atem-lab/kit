@@ -66,7 +66,7 @@ for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototy
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'ascii', 'mark', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass']) {
+for (const m of ['field', 'ascii', 'mark', 'name', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { ascii, THEMES } = await import('../src/ascii.js');
@@ -435,9 +435,9 @@ for (const product of Object.keys(mark.products)) {
       return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
     };
     const ic = canvas(200, 200); mark.icon(ic, 200, { product, variant: 'fav', mode: 'bleed' });
-    // A cursor 26 × 52 px: m 50 after a product; ATEM alone has a cursor 0.43 × 0.86 of its size (1.04 m), standing on its baseline.
-    const alone = product === 'atem', m = alone ? 52 / (0.86 * 1.04) : 50, wd = canvas(900, 80), cx = mark.wordWidth(wd, { m, product }) - 26, x = Math.ceil(cx) - cx;
-    mark.word(wd, { m, x, base: alone ? 56 - 0.18 * m : 0.86 * m + 4, product, variant: 'colour' });
+    // A cursor 26 × 52 px: 0.43 × 0.86 of ATEM's size (1.04 m in every name), standing on the baseline, 56.
+    const alone = product === 'atem', m = 52 / (0.86 * 1.04), wd = canvas(900, 80), cx = mark.wordWidth(wd, { m, product }) - 26, x = Math.ceil(cx) - cx;
+    mark.word(wd, { m, x, base: alone ? 56 - 0.18 * m : 56, product, variant: 'colour' });
     return differs(ic, 69, 38, 62, 124, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
   });
 }
@@ -551,11 +551,74 @@ await check('name: name.css and mark.js set ATEM alike', async () => {
     const ctx = document.createElement('canvas').getContext('2d'), cw = mark.wordWidth(ctx, { m, product: key });
     if (Math.abs(html - cw) > 1) out.push(`${key}: ${html.toFixed(2)} px in HTML, ${cw.toFixed(2)} on a canvas`);
     // Each letter where the other has it: HTML's places against mark.js's, from the same measures.
-    const g = document.createElement('canvas').getContext('2d'), s = (key === 'atem' ? 1.04 : key === 'ns' ? 0.9946 : 0.8589) * m;
+    const g = document.createElement('canvas').getContext('2d'), s = 1.04 * m;
     g.font = `520 ${s}px "Plus Jakarta Sans"`;
     let add = 0;
     'ATEM'.split('').forEach((ch, i) => { const x = add; add += g.measureText(ch).width + mark.ATEM_SPACING[i] * s; if (Math.abs(x - xs[i]) > 0.75) out.push(`${key}: ${ch} at ${xs[i].toFixed(2)} px in HTML, ${x.toFixed(2)} on a canvas`); });
   }
+  return out.length ? out.join('; ') : true;
+});
+// name.js writes the name and types it; the cursor is one size in every name, the bare ones too; HTML and canvas agree
+// on a bare name's and a half-typed name's width; --name-size sizes it.
+await check('name: one cursor size, bare and typed names alike in HTML and on a canvas', async () => {
+  await Promise.all(['520 40px "Plus Jakarta Sans"', '400 40px "JetBrains Mono"', '400 40px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+  const { nameHTML } = await import('../src/name.js');
+  const out = [], m = 40, ctx = document.createElement('canvas').getContext('2d');
+  const make = (p, opt = {}, typed) => {
+    const a = document.createElement('span'); a.className = 'name'; a.style.cssText = `position:absolute;left:0;top:0;--name-size:${m}px`;
+    if (p !== 'atem') a.dataset.of = p; if (opt.bare) a.dataset.bare = '';
+    a.innerHTML = nameHTML(p, opt);
+    if (typed != null) a.querySelector('.of').textContent = mark.products[p].label.slice(0, typed);
+    document.body.append(a); return a;
+  };
+  const sizes = new Set();
+  for (const p of ['atem', 'ns', 'orrery']) for (const bare of p === 'atem' ? [false] : [false, true]) for (const typed of p === 'atem' || bare ? [undefined] : [undefined, 0, 3]) {
+    const a = make(p, { bare }, typed), c = getComputedStyle(a, '::after');
+    sizes.add(`${parseFloat(c.width).toFixed(2)}×${parseFloat(c.height).toFixed(2)}`);
+    const html = a.getBoundingClientRect().width, cw = mark.wordWidth(ctx, { m, product: p, bare, typed });
+    if (Math.abs(html - cw) > 1) out.push(`${p}${bare ? ' bare' : ''}${typed != null ? ` typed ${typed}` : ''}: ${html.toFixed(2)} px in HTML, ${cw.toFixed(2)} on a canvas`);
+    if (bare && (getComputedStyle(a.querySelector('.of')).display === 'none' || a.querySelector('.lab'))) out.push(`${p} bare: not the label alone`);
+    a.remove();
+  }
+  if (sizes.size !== 1) out.push(`the cursor has ${sizes.size} sizes: ${[...sizes].join(', ')}`);
+  if (Math.abs(parseFloat([...sizes][0]) - 0.4472 * m) > 0.05) out.push(`the cursor is ${[...sizes][0]}, not ${(0.4472 * m).toFixed(2)} wide at --name-size ${m}px`);
+  return out.length ? out.join('; ') : true;
+});
+// name.css's colour cursor is faviconSvg's picture for each product, and data-plain leaves only the cursor coloured.
+await check('name: data-cursor=colour is the favicon, data-plain the label in ink', async () => {
+  const out = [], css = await (await fetch('../src/name.css')).text();
+  for (const [sel, p] of [['.name[data-cursor=colour]', 'atem'], ['.name[data-of=ns][data-cursor=colour]', 'ns'], ['.name[data-of=orrery][data-cursor=colour]', 'orrery']]) {
+    const want = encodeURIComponent(mark.faviconSvg(p).replace('viewBox="0 0 16 16"', 'viewBox="4 0 8 16" preserveAspectRatio="none"')).replace(/'/g, '%27');
+    const line = css.split('\n').find((l) => l.startsWith(sel + ' {'));
+    if (!line || !line.includes(`url("data:image/svg+xml,${want}")`)) out.push(`${p}: name.css's colour cursor is not faviconSvg('${p}')`);
+  }
+  for (const p of ['ns', 'orrery']) {
+    const a = document.createElement('span'); a.className = 'name'; a.dataset.of = p; a.dataset.plain = ''; a.dataset.cursor = 'colour';
+    a.innerHTML = '<span class="of">x</span>'; document.body.append(a);
+    const of = getComputedStyle(a.firstChild).color, ink = getComputedStyle(a).color, cur = getComputedStyle(a, '::after');
+    if (of !== ink) out.push(`${p} plain: the label is ${of}, the name ${ink}`);
+    if (!cur.backgroundImage.startsWith('url("data:image/svg+xml') || cur.animationName !== 'none') out.push(`${p}: the colour cursor is ${cur.backgroundImage.slice(0, 40)}, animation ${cur.animationName}`);
+    a.remove();
+  }
+  return out.length ? out.join('; ') : true;
+});
+await check('name: typeName types a product after ATEM and takes it back', async () => {
+  const { nameHTML, typeName } = await import('../src/name.js');
+  const a = document.createElement('span'); a.className = 'name'; a.innerHTML = nameHTML('atem'); document.body.append(a);
+  const out = [], of = a.querySelector('.of'), seen = [];
+  const t = typeName(a, { reduced: false, type: 1, erase: 1 });
+  const watch = new MutationObserver(() => seen.push(`${a.dataset.of || '-'}:${of.textContent}`)); watch.observe(a, { attributes: true, subtree: true, childList: true, characterData: true });
+  await t.to('ns');
+  if (a.dataset.of !== 'ns' || of.textContent !== 'North Star' || 'typing' in a.dataset) out.push(`after to('ns'): ${a.dataset.of}, "${of.textContent}"`);
+  if (!seen.includes('ns:Nor')) out.push('it did not type letter by letter');
+  await t.to('orrery');
+  if (a.dataset.of !== 'orrery' || of.textContent !== 'orrery') out.push(`after to('orrery'): ${a.dataset.of}, "${of.textContent}"`);
+  if (!seen.includes('ns:') || !seen.includes('-:')) out.push('it did not take North Star back to ATEM first');
+  await t.to(null);
+  if ('of' in a.dataset || of.textContent) out.push(`after to(null): ${a.dataset.of}, "${of.textContent}"`);
+  const r = typeName(a, { reduced: true }); r.to('ns');
+  if (a.dataset.of !== 'ns' || of.textContent !== 'North Star') out.push('reduced: not there at once');
+  watch.disconnect(); a.remove();
   return out.length ? out.join('; ') : true;
 });
 // The blink is written twice: tokens.js (`blink`, for canvases) and name.css (name-blink, so the name needs no

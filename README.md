@@ -12,7 +12,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Plus Jakarta Sans at 520, its letters spaced by hand: `ATEM_SPACING`, `ATEM_HTML` for name.css; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
-| `src/name.css` | The name in HTML and CSS, with its blinking cursor. |
+| `src/name.css` | The name in HTML and CSS, with its blinking cursor: its size `--name-size` (the mono size m; ATEM 1.04 m), a product's name alone with `data-bare`, the label white with only the cursor in the product's colour with `data-plain`, the colour cursor (the favicon's picture, still) with `data-cursor="colour"`. |
+| `src/name.js` | The name's inside written once for every page (`nameHTML(product, { bare })`), and its cursor typing a product after ATEM and taking it back (`typeName(el).to('ns' \| null)`, a letter every 70 ms, back every 35, at once under reduced motion). |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Plus Jakarta Sans (the name: one variable file, weight 200–800, and one for Latin Extended), Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview, drawn by `mark.js`. |
 | `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
@@ -273,7 +274,7 @@ mark.icon(ctx, 180, { product: 'ns', variant: 'fav', mode: 'bleed' });   // a to
 link.href = 'data:image/svg+xml,' + encodeURIComponent(mark.faviconSvg('ns'));   // the favicon as SVG
 
 // A logo on a canvas that holds it exactly: the name, then the favicon's cursor.
-const m = 48;                                        // the mono size in px; the cursor is 0.52 m × 1.04 m
+const m = 48;                                        // the mono size in px; the cursor stands on the baseline, about 0.43 m × 0.86 m
 canvas.width = Math.ceil(mark.wordWidth(ctx, { m, product: 'ns' }));
 canvas.height = Math.ceil(1.04 * m);
 mark.word(ctx, { m, base: 0.86 * m, product: 'ns', variant: 'colour' });   // light: true for dark letters
@@ -323,19 +324,19 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.18.4
+npm install github:atem-lab/kit#v0.18.5
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.18.4        # in the site's repo: fetches the tag into /kit/v0.18.4/
+scripts/kit.sh v0.18.5        # in the site's repo: fetches the tag into /kit/v0.18.5/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.18.4/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.18.5/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.18.4/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.18.5/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -346,11 +347,11 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.4 && git push origin main v0.18.4`.
+2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.5 && git push origin main v0.18.5`.
    CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
    (`min.zip`).
 3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.18.4`, on atem-lab.com `scripts/kit.sh v0.18.4` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.18.5`, on atem-lab.com `scripts/kit.sh v0.18.5` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 

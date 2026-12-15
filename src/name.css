@@ -6,29 +6,50 @@
    The letters' spacing needs A, T and E in spans of their own (mark.js's `ATEM_HTML`); give the name an aria-label.
 
    <a class="name" href="/" aria-label="ATEM"><span class="lab" aria-hidden="true"><span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M</span></a>
-   <a class="name" data-of="ns" href="/" aria-label="ATEM North Star"><span class="lab" aria-hidden="true">…the same…</span><span class="slash"></span><span class="of">North Star</span></a> */
-.name { display: inline-flex; align-items: baseline; font: 500 clamp(24px, 2.37vw, 45px)/1 'JetBrains Mono', ui-monospace, monospace; color: var(--atem-white, #fff); text-decoration: none; white-space: nowrap; }
+   <a class="name" data-of="ns" href="/" aria-label="ATEM North Star"><span class="lab" aria-hidden="true">…the same…</span><span class="slash"></span><span class="of">North Star</span></a>
+   name.js's nameHTML writes the inside for any of them.
+
+   Its size: --name-size, the mono size m that everything follows (ATEM is 1.04 m, its capitals 0.775 m, the cursor
+   0.4472 × 0.8944 m); by default the site's bar size below. For ATEM X px tall in capitals, m = X / 0.775.
+   A product's name alone, no ATEM and no bar: data-bare (the same label and cursor, at the same size).
+   <span class="name" data-of="ns" data-bare><span class="of">North Star</span></span>
+   Typed after ATEM and taken back by its cursor: name.js's typeName; while it types the cursor holds still (data-typing).
+   The label in the name's ink (white, or what color says) with only the cursor in the product's colour: data-plain.
+   The colour cursor, the favicon's picture, still (as mark.js's variant 'colour'): data-cursor="colour". */
+.name { display: inline-flex; align-items: baseline; font: 500 var(--name-size, clamp(24px, 2.37vw, 45px))/1 'JetBrains Mono', ui-monospace, monospace; color: var(--atem-white, #fff); text-decoration: none; white-space: nowrap; }
 .name .lab { font: 520 1.04em/1 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif; font-kerning: none; letter-spacing: -0.045em; text-transform: uppercase; }
 /* ATEM's letters, unkerned (spans of other spacing break a kerning pair in some browsers and not others): the space after A, T and E (the name's -0.045 em, and -0.110, +0.015 and -0.010 more), as mark.js's ATEM_SPACING. */
 .atem-a { letter-spacing: -0.155em; }
 .atem-t { letter-spacing: -0.03em; }
 .atem-e { letter-spacing: -0.055em; }
-/* With a product: ATEM's capitals as tall as the label's (Plus Jakarta Sans 0.745 em, JetBrains Mono 0.741, Major Mono 0.711). */
-.name[data-of=ns] .lab { font-size: 0.9946em; }
-.name[data-of=orrery] .lab { font-size: 0.8589em; }
 /* The bar between ATEM and the product: upright, in ATEM's colour, as tall as the cursor and level with it. */
-.name .slash { position: relative; top: 0.18em; width: 0.09em; height: 1.04em; margin: -1.04em 0.32em 0; background: currentColor; }
-.name:not([data-of]) .slash { display: none; }
+.name .slash { position: relative; width: 0.09em; height: var(--cursor-h); margin: calc(-1 * var(--cursor-h)) 0.32em 0; background: currentColor; }
+.name:not([data-of]) .slash, .name[data-of][data-bare] .lab, .name[data-of][data-bare] .slash { display: none; }
 .name[data-of=ns] { --tone: var(--atem-cyan, #2de2e6); }
 .name[data-of=orrery] { --tone: var(--atem-orrery, #e8264f); }
 .name[data-of] .of { color: var(--tone); }
-.name[data-of=ns] .of { font: 400 1em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
-.name[data-of=orrery] .of { font: 400 0.9em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
-/* The block cursor: 0.52 × 1.04 of m. After a product it is a terminal cell (its foot 0.18 m under the baseline);
-   after ATEM alone it stands on the baseline, 0.12 of ATEM's size after it. Its blink is tokens.js's `blink` in CSS
-   (the name needs no tokens.css); `npm run check` fails when the two no longer say the same. */
-.name::after { content: ''; position: relative; top: 0.18em; width: 0.52em; height: 1.04em; margin: -1.04em 0 0 0.06em; background: var(--tone, currentColor); animation: name-blink 1.1s infinite; }
-.name:not([data-of])::after { top: 0; width: 0.4472em; height: 0.8944em; margin-top: -0.8944em; margin-left: 0.125em; } /* 0.43 × 0.86 of ATEM's size (1.04 m): a little taller than its capitals */
+.name[data-plain] .of { color: inherit; }
+/* A product's label: its capitals as tall as ATEM's (Plus Jakarta Sans 0.745 em of 1.04, JetBrains Mono 0.741, Major Mono 0.711), as mark.js's LABEL. */
+.name[data-of=ns] .of { font: 400 1.04561em/0 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.045em; white-space: pre; }
+.name[data-of=orrery] .of { font: 400 1.08973em/0 'Major Mono Display', ui-monospace, monospace; text-transform: lowercase; white-space: pre; }
+/* The block cursor: 0.43 × 0.86 of ATEM's size (a little taller than its capitals), standing on the baseline, as mark.js
+   draws it: 0.12 of ATEM's size after ATEM alone, 0.06 m after a product. ATEM is 1.04 m in every name, so the cursor is
+   one size in all of them. Its blink is tokens.js's `blink` in CSS (the name needs no tokens.css);
+   `npm run check` fails when the two no longer say the same. */
+.name { --cursor-h: 0.8944em; }
+.name::after { content: ''; position: relative; width: calc(var(--cursor-h) / 2); height: var(--cursor-h); margin: calc(-1 * var(--cursor-h)) 0 0 0.06em; background: var(--tone, currentColor); animation: name-blink 1.1s infinite; }
+.name:not([data-of])::after { margin-left: 0.125em; }
+/* The colour cursor: the favicon (mark.js's faviconSvg, its cursor's 8 × 16 only), still. `npm run check` fails when
+   these are no longer faviconSvg's pictures. */
+.name[data-cursor=colour]::after { animation: none; background: var(--cursor-colour) 0 0 / 100% 100% no-repeat; }
+.name[data-cursor=colour] { --cursor-colour: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%224%200%208%2016%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%224%22%20y1%3D%220%22%20x2%3D%2212%22%20y2%3D%2216%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233d7bff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff3d9a%22%2F%3E%3C%2FlinearGradient%3E%3CradialGradient%20id%3D%22r0%22%20gradientUnits%3D%22userSpaceOnUse%22%20cx%3D%224%22%20cy%3D%221%22%20r%3D%227%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232de2e6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%232de2e6%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D%22r1%22%20gradientUnits%3D%22userSpaceOnUse%22%20cx%3D%2212%22%20cy%3D%2215%22%20r%3D%227%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ff1a1a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff1a1a%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D%22r2%22%20gradientUnits%3D%22userSpaceOnUse%22%20cx%3D%2212%22%20cy%3D%225%22%20r%3D%224%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233dff8a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233dff8a%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23r0)%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23r1)%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23r2)%22%2F%3E%3C%2Fsvg%3E"); }
+.name[data-of=ns][data-cursor=colour] { --cursor-colour: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%224%200%208%2016%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%224%22%20y1%3D%220%22%20x2%3D%2212%22%20y2%3D%2216%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231f5fff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231f5fff%22%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D%22f0%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.4%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22f1%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.3%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22f2%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%220.6%22%2F%3E%3C%2Ffilter%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23g)%22%2F%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M2%2017%20C6%2013%2012%2015%2015%2011%22%20fill%3D%22none%22%20stroke%3D%22%230b2a73%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.7%22%20filter%3D%22url(%23f0)%22%2F%3E%3Cpath%20d%3D%22M1%20-1%20C4%206%2012%202%2014%209%22%20fill%3D%22none%22%20stroke%3D%22%232de2e6%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20opacity%3D%221%22%20filter%3D%22url(%23f1)%22%2F%3E%3Cpath%20d%3D%22M2%200%20C5%205%2011%202%2013%207%22%20fill%3D%22none%22%20stroke%3D%22%23b4fdff%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.8%22%20filter%3D%22url(%23f2)%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"); }
+.name[data-of=orrery][data-cursor=colour] { --cursor-colour: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%224%200%208%2016%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%224%22%20y1%3D%220%22%20x2%3D%2212%22%20y2%3D%2216%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23b3123c%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23b3123c%22%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D%22f0%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.4%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22f1%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.3%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22f2%22%20filterUnits%3D%22userSpaceOnUse%22%20x%3D%22-12%22%20y%3D%22-12%22%20width%3D%2240%22%20height%3D%2240%22%3E%3CfeGaussianBlur%20stdDeviation%3D%220.6%22%2F%3E%3C%2Ffilter%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%2216%22%20fill%3D%22url(%23g)%22%2F%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M2%2017%20C6%2013%2012%2015%2015%2011%22%20fill%3D%22none%22%20stroke%3D%22%235a0718%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.7%22%20filter%3D%22url(%23f0)%22%2F%3E%3Cpath%20d%3D%22M1%20-1%20C4%206%2012%202%2014%209%22%20fill%3D%22none%22%20stroke%3D%22%23e8264f%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20opacity%3D%221%22%20filter%3D%22url(%23f1)%22%2F%3E%3Cpath%20d%3D%22M2%200%20C5%205%2011%202%2013%207%22%20fill%3D%22none%22%20stroke%3D%22%23ff6f8a%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.8%22%20filter%3D%22url(%23f2)%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"); }
+/* Alone, the label gives the name its line, as tall as ATEM's (1.04 m). */
+.name[data-of=ns][data-bare] .of { line-height: 0.9946; }
+.name[data-of=orrery][data-bare] .of { line-height: 0.9544; }
+/* A terminal's cursor holds still while it types. */
+.name[data-typing]::after { animation: none; }
 @keyframes name-blink { 0%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }
 @media (max-width: 360px) { .name { font-size: 20px; } }
 /* The name inside a line of words. */
