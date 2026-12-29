@@ -26,9 +26,11 @@ for (const [m, names] of Object.entries(exports)) {
 // purpose, never by drift). v0.17.0: the small files, 67 KB for the nine where src/ is 157 KB.
 // v0.18.0: carve + 1.5 KB, what North Star needs of its backdrop (an outside clock, onFrame, the mask, no field, a font, the
 // slow machine's way).
+// Out of view: field + 0.95 KB (where the canvas is, and a backdrop's time through its rests), agent + 0.3 KB (the same for a
+// living one's frames, which molten shares).
 const BUDGET = {
-  'dist/min/src/field.js': 17000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
-  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5700, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4000,
+  'dist/min/src/field.js': 18000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
+  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5700, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4200,
   'dist/min/src/tokens.js': 800,
 };
 const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files

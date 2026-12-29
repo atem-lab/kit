@@ -43,9 +43,9 @@ export type AsciiOptions = {
   field?: boolean;
   /** true: a canvas that shows the page through where a mask leaves it open. Set at creation (a canvas that had an opaque backdrop stays opaque). Default false. */
   transparent?: boolean;
-  /** Called every animation frame before drawing (also without WebGL), with dt in ms. */
+  /** Called every animation frame before drawing (also without WebGL, and out of view), with dt in ms. */
   onFrame?: ((ascii: Ascii, dt: number) => void) | null;
-  /** Called just after it has drawn a frame on its canvas (the canvas can be read then, as molten's mirror copy() does). */
+  /** Called just after it has drawn a frame on its canvas (the canvas can be read then, as molten's mirror copy() does); while there is one, it goes on drawing out of view. */
   onDrawn?: ((ascii: Ascii) => void) | null;
   /** false: always at full detail. true: on a machine whose frames come too slow it draws at half the canvas px, then also less often. Default true. */
   adapt?: boolean;

@@ -6,7 +6,7 @@ import { ascii, DEFAULTS, MASK_MODES, type Ascii, type AsciiOptions } from '@ate
 import { obsidian, OBSIDIAN, type Obsidian } from '@atem-lab/kit/obsidian.js';
 import { carve, pace, SWEEP, type Carve } from '@atem-lab/kit/carve.js';
 import { HEAD, leave, arrive, reveal } from '@atem-lab/kit/pass.js';
-import { agent, drawAgent, lattice, projector, shade, glyphIndex, nearEye, type Agent } from '@atem-lab/kit/agent.js';
+import { agent, drawAgent, lattice, projector, shade, glyphIndex, nearEye, whileSeen, type Agent } from '@atem-lab/kit/agent.js';
 import { molten, drawMolten, mirror, speech, type Mirror, type MoltenHandle } from '@atem-lab/kit/molten.js';
 import { icon, word, wordWidth, og, faviconSvg, ATEM_HTML, ATEM_SPACING } from '@atem-lab/kit/mark.js';
 import { nameHTML, typeName, TYPING, type NameTyper } from '@atem-lab/kit/name.js';
@@ -57,6 +57,7 @@ reveal({ x: 0, y: 0, duration: 1.4 });
 // The agent: look is held by a pair, and let go by null, at the start as in set().
 const a: Agent = agent(canvas, { look: [0, 0], theme: 'dark', mood: 'idle', fps: 30, colors: { eye: '#fff' } });
 agent(canvas); agent(canvas, { look: null });
+const rest: () => void = whileSeen(canvas, () => drawAgent(ctx, 620, t)); rest();
 a.set({ mood: 'thinking', look: [-0.1, 0] }); a.set({ look: null }); a.stop();
 drawAgent(ctx, 620, t, { think: 1, look: [-0.1, 0], theme: 'light' });
 const dots: number[] = lattice(100).map(([x, y, z]) => glyphIndex(shade(...projector(t)(x, y, z))));

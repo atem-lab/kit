@@ -26,8 +26,8 @@
 // What it costs: the field, worked out once a frame on a picture of DETAIL of the canvas px (where it has no form its
 // strands and colour aren't worked out), and the stone made from it only where there is ink; each picture drawn again
 // only when what it is drawn from changed (a tint easing doesn't redraw the height, a dim only the last step). Between
-// steps (fps), and at dim 0 whatever the time, nothing is drawn: only a change draws; paused or at dim 0, settled, it
-// asks for no frames at all.
+// steps (fps), and at dim 0 whatever the time, nothing is drawn: only a change draws; paused or at dim 0, settled, or
+// out of view (without an onFrame or onDrawn), it asks for no frames at all.
 //
 // It holds up as the ASCII backdrop does in what a page meets every day: without WebGL the canvas shows the background
 // and onFrame still runs (`webgl` says which); a lost GPU context is rebuilt when the browser gives it back; a canvas

@@ -23,8 +23,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
 bundler. The comments are for whoever reads `src/`; a page needn't download them, so `npm run build` makes each module
-small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 170 KB
-→ 71 KB for the ten). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
+small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 175 KB
+→ 72 KB for the ten). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
 `src/` and makes it small itself.
 
 ## The ASCII backdrop
@@ -58,8 +58,8 @@ b.stop();                                            // frees the GPU; the canva
 | `fps` · `clock` · `paused` | steps per second · a function giving seconds, to drive it from outside · hold the last frame (`frame(t)` moves it; `set()` and resizes redraw it) | 30 · its own · false |
 | `field` | `false`: only empty cells (a mask still covers with them) | true |
 | `transparent` | a canvas that shows the page through where a mask leaves it open (set at creation) | false |
-| `onFrame` | called every animation frame before drawing, with `(ascii, dt)`, with or without WebGL (while there is one, frames keep coming) | none |
-| `onDrawn` | called just after it has drawn a frame on its canvas, with `(backdrop)`: the canvas can be read then | none |
+| `onFrame` | called every animation frame before drawing, with `(ascii, dt)`, with or without WebGL (while there is one, frames keep coming, out of view too) | none |
+| `onDrawn` | called just after it has drawn a frame on its canvas, with `(backdrop)`: the canvas can be read then (while there is one, it draws out of view too) | none |
 | `adapt` | `false`: always at full detail, however slow the frames come (see below) | true |
 
 A **mask** hides or shows it cell by cell, each cell at its own random moment: `setMask('covering', p)` covers as `p`
@@ -78,6 +78,16 @@ It asks for animation frames only while one could show something new: paused, or
 nothing easing and no `onFrame`, it asks for none until `set()`, `setTint()`, `setDim()`, `setMask()`, `at()` or a new
 size of its canvas (a ResizeObserver; the size is measured then, never read each frame, which would lay the page out
 each frame). The time it spends at dim 0 still flows.
+
+Out of view it rests too: a backdrop whose canvas is scrolled away (an IntersectionObserver says so) draws nothing and
+asks for no frames, and goes on 300 px before it comes back, so it is drawn before it is seen (a page that jumps
+straight to it shows its last picture for a frame). What changed meanwhile (`set()`, a mask, a new size) is in its
+first picture back, a tint or a dim has arrived, and the time it was away has flowed: it is at the moment it would have
+been at, and `time` (obsidian's and carve's) says that moment all along, so a page can hand it on; `paused`, it holds.
+`frame(t)` draws at once wherever it is. With a hook it goes on as if in view: `onFrame` is promised every frame, and
+what `onDrawn` copies (or a `take()` in `onFrame`) may be seen somewhere else, as in molten; so give a backdrop one only
+for as long as it is needed. A canvas that isn't in the page (a picture for something else) goes on as well, and so
+does any where the browser has no IntersectionObserver, or hasn't said yet.
 
 Its shaders don't hold the page up: where the browser can (`KHR_parallel_shader_compile`, most GPUs) they are compiled
 side by side, out of the page's way, and asked each animation frame whether they are done; the first frame is drawn
@@ -133,7 +143,7 @@ and colour aren't worked out, and where there is no ink neither is the stone's s
 step's light (the same picture, to the bit). On a 2560 × 1322 canvas (2x) a frame takes about 2.7 ms of an M1 Pro's GPU, more than half of it the field's
 height. Each of its pictures is drawn again only when what it is drawn from has changed: a tint easing redraws the
 colour, the stone and the screen but not the height (the tint doesn't go into it), a dim only the screen. Between steps
-nothing is drawn, at `dim` 0 nothing is drawn as time passes, and paused or at dim 0 it asks for no frames at all. `obsidian.js` needs `field.js`
+nothing is drawn, at `dim` 0 nothing is drawn as time passes, and paused, at dim 0 or out of view it asks for no frames at all. `obsidian.js` needs `field.js`
 and nothing else.
 
 It holds up as the ASCII backdrop does, being built of the same parts (`engine` in `field.js`): without WebGL the
@@ -180,7 +190,8 @@ end however it ends (replaced, stopped, no GPU): hand it the pass's `seek` and t
 take it from one) without a seam. It costs three pictures a step (the two backdrops and the glyphs, all in its one WebGL context), 30 steps a second.
 It holds up as the others do, built of the same `engine`: no WebGL, a lost context (the two it is drawn from are built
 again with it), a canvas out of the page. Its programs (its own and the two backdrops', eight) are compiled side by
-side as theirs are; a sweep asked for before they are done waits for them (its time starts with its first frame), and
+side as theirs are. Out of view it rests as they do, and a sweep asked for there, or under way as it leaves, still runs to
+its end; back in view its glyphs start from the moment it is at, not eased on from the last ones seen. A sweep asked for before its programs are done waits for them (its time starts with its first frame), and
 a carve made paused on a hover is built and has drawn its first frame by the time it is started.
 
 ## The pass
@@ -230,6 +241,10 @@ a.set({ mood: 'thinking' });                         // 'idle' | 'thinking' | 't
 drawAgent(ctx, 620, t, { think: 1, look: [-0.1, 0], theme: 'light' });   // one frame, everything from the state
 ```
 
+A living one (`agent`, `molten`) asks for no frames while its canvas is out of view, and goes on 300 px before it comes
+in, as it would be by then: a mood set meanwhile has been taken. `whileSeen(canvas, draw)` is that loop, for an agent of
+your own; it gives back its `stop()`.
+
 An agent of its own (North Star's mascot, with its moods) builds on the same parts: `lattice(n)` (the dots),
 `projector(spin, tilt)` (turned and tilted, as seen), `shade(x, y, z)` (how bright), `glyphIndex(b)` (which glyph) and
 `nearEye(x, y, eye)` (the clear margin round an eye).
@@ -258,7 +273,8 @@ whatever its stamp. A picture sent once is kept while `worldStamp` stays the sam
 copies). A backdrop can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on
 screen, so `mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on
 the GPU (nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's
-task, reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not
+task, reading the copy back to see whether the backdrop drew. With either hook the backdrop goes on drawing out of view,
+so a molten in view keeps its world. The ASCII backdrop and obsidian have both hooks; carve not
 yet, so a mirror of it keeps its last copy.
 
 ## The mark
@@ -322,6 +338,9 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 - Only the solid cursor moves: it blinks. The colour cursor holds still: it is the favicon's picture.
 - Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
+- The backdrops and agents move by default and don't read the system's reduced-motion setting: an app whose own setting
+  turns motion off holds a backdrop with `paused: true` (`agent()` and `molten()` have no `paused`: show a frame with
+  `drawAgent` or `drawMolten` instead).
 - Fonts load from the same origin as the page: no third party sees a visit.
 
 ## Using it
@@ -410,6 +429,13 @@ meet another version's.
   glyphs. Obsidian's `time` says its clock and `at(t)` goes on from t.
 - **Every frame**: no backdrop reads its canvas's CSS box in a frame (a layout read), and a resize is still drawn.
   A mirror copied from `onDrawn` reads nothing back.
+- **Out of view** (IntersectionObserver is the page's own here, as ResizeObserver is: a canvas is in view until a check
+  scrolls it away): each backdrop, the agent and molten ask for no frames and draw nothing, and go on when they are
+  back; a canvas not in the page, or a browser without IntersectionObserver, goes on as ever; `stop()` leaves no
+  observer, nor does a canvas mounted twice. A backdrop's first picture back is that moment's, with every change made
+  meanwhile, and none of them asked for a frame; `time` flows (at a new speed from when it was set), paused it holds; a
+  hook keeps it going, a mirror with it; `frame(t)` draws at once; shown from `display: none` it is drawn in that frame;
+  short absences don't count as slow frames. A carve's sweep comes to its end.
 - **Bytes**: each small module and all the fonts within a budget (`check.mjs`).
 - **The small files**: every check again on `dist/min/src`, named `min: …`.
 - **The pass**: a modified click, another button or another site is left to the browser; `arrive()` reads the

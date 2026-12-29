@@ -67,11 +67,16 @@ export const engine: {
   same(a: unknown, b: unknown): boolean;
   defaulted<T extends Options>(next: T, defaults: Options): T;
   hook(f: (...args: any[]) => void, ...args: unknown[]): void;
-  /** Animation frames asked for only while frame(at) says to go on; wake() asks again; a new size of the canvas (or window) is told to resized(), and a resting loop runs a frame then. */
-  frameLoop(canvas: HTMLCanvasElement, frame: (at: number) => boolean, resized?: () => void): { wake(): void; readonly waiting: boolean; stop(): void };
-  /** The frames of a backdrop on its own clock (the ASCII one and obsidian): it rests while paused, at dim 0 or without WebGL, with nothing changed, nothing easing and no onFrame. */
+  /** Animation frames asked for only while frame(at) says to go on; wake() asks again; a new size of the canvas (or window) is told to resized(), and a resting loop runs a frame then. Out of view (`away`) none is asked for, woken or not, unless followed() says someone goes by its frames; it goes on by itself 300 px before the canvas comes in. */
+  frameLoop(canvas: HTMLCanvasElement, frame: (at: number) => boolean, resized?: () => void, followed?: () => boolean): { wake(): void; readonly waiting: boolean; readonly away: boolean; stop(): void };
+  /** A backdrop's time and its rests: its own clock (`flowed`) flows on in a rest, `now` says where the field is meanwhile, `last` is the moment last drawn; over(away) ends a rest (or, out of view still, goes on with it) and says whether the field moved on unseen. */
+  timeline(start: number, last: number, options: () => { paused?: boolean; clock?: (() => number) | null }, speed: () => number, eased: ReturnType<typeof engine.easing>, slow: ReturnType<typeof engine.slowMachine>): {
+    flowed: number; last: number; readonly now: number;
+    outside(options: { clock?: (() => number) | null }): number; frame(now: number): number; rest(away: boolean): false; over(away: boolean): boolean;
+  };
+  /** The frames of a backdrop on its own clock (the ASCII one and obsidian): it rests while paused, at dim 0 or without WebGL, with nothing changed, nothing easing and no onFrame, and out of view unless it has an onFrame or an onDrawn. */
   frameClock(canvas: HTMLCanvasElement, backdrop: {
-    options(): { paused?: boolean; clock?: (() => number) | null; onFrame?: ((...args: any[]) => void) | null; adapt?: boolean };
+    options(): { paused?: boolean; clock?: (() => number) | null; onFrame?: ((...args: any[]) => void) | null; onDrawn?: ((...args: any[]) => void) | null; adapt?: boolean };
     slow: ReturnType<typeof engine.slowMachine>; eased: ReturnType<typeof engine.easing>; api: unknown; start: number;
     resize(): void; render(t: number): void; speed(): number; moment(flowed: number, at: number): number; still(): boolean; onGpu(): boolean;
   }): { touch(): void; wake(): void; draw(t: number): void; readonly last: number; flowed: number; readonly waiting: boolean; stop(): void };
