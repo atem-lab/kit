@@ -17,6 +17,8 @@ So a tag is what production sites take. Never tag, push or release unless asked.
 - `npm run build`: the small modules, in `dist/min/src`.
 - `npm run check`: builds, then runs every check on `src/` and again on the small files (`min: …`). Look at the pictures
   in `dist/check/` too: a check can pass on a picture that looks wrong.
+- `npm run check -- source` or `-- small`: one of those two halves alone. CI runs them apart, on a machine each; a check
+  belongs to one half and only one (`scripts/check.mjs`).
 - `SWIFTSHADER=1 npm run check`: with WebGL in software, as CI has it. About 3 minutes; the normal run takes about 20 s.
 - `npm run types`: type-checks the `.d.ts` files (`check` compares only the names they declare).
 - `npm run icons [out]`: every product's icons, logos and link preview.
