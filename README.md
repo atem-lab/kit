@@ -23,8 +23,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
 bundler. The comments are for whoever reads `src/`; a page needn't download them, so `npm run build` makes each module
-small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 157 KB
-→ 67 KB for the nine). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
+small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 170 KB
+→ 71 KB for the ten). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
 `src/` and makes it small itself.
 
 ## The ASCII backdrop
@@ -205,7 +205,10 @@ if (from) {
 ```
 
 Both pages need, in their CSS, `@view-transition { navigation: auto; }` and, for this move only (its view transition
-type is `atem-pass`), the browser's cross-fade off:
+type is `atem-pass`), the browser's resizing of the page off (a phone's address bar, shown again on the new page, changes
+the page's height):
+`html:active-view-transition-type(atem-pass)::view-transition-group(root) { animation: none; }`;
+its cross-fade off:
 `html:active-view-transition-type(atem-pass)::view-transition-old(root), html:active-view-transition-type(atem-pass)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }`;
 and in their
 `<head>`, before anything else, the classic script `HEAD` (pasted as it is: a module runs too late for the browser's
@@ -316,7 +319,7 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 ## Rules
 
 - One colour per product, the one in `tokens.js`.
-- The colour cursor never blinks: the field is its motion.
+- Only the solid cursor moves: it blinks. The colour cursor holds still: it is the favicon's picture.
 - Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
 - Fonts load from the same origin as the page: no third party sees a visit.
@@ -349,10 +352,12 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.5 && git push origin main v0.18.5`.
-   CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
-   (`min.zip`).
-3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
+2. Raise the version with `npm version 0.18.5 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
+   neither commits nor tags), commit, and push `main`: `git push origin main`. CI checks it again; wait until it has
+   passed.
+3. Then tag that commit and push the tag: `git tag v0.18.5 && git push origin v0.18.5`. CI checks the tag too, and makes
+   it a release with every product's icons (`icons.zip`) and the small modules (`min.zip`).
+4. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
    North Star `npm run atem-kit -- v0.18.5`, on atem-lab.com `scripts/kit.sh v0.18.5` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).

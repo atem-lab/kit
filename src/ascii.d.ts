@@ -69,4 +69,3 @@ export type Ascii = {
   stop(): void;
 };
 export function ascii(canvas: HTMLCanvasElement, options?: AsciiOptions): Ascii;
-/** The ASCII backdrop by its name, beside obsidian: the same function as backdrop. */
