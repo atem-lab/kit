@@ -28,6 +28,6 @@ export type Mirror = {
 export function mirror(width?: number, height?: number): Mirror;
 export function speech(t: number): number;
 export function drawMolten(ctx: CanvasRenderingContext2D, size: number, t: number, state?: MoltenState): void;
-export type MoltenOptions = { theme?: AgentTheme; world?: TexImageSource | Mirror | null; fps?: number; mood?: AgentMood; look?: [number, number] };
+export type MoltenOptions = { theme?: AgentTheme; world?: TexImageSource | Mirror | null; fps?: number; mood?: AgentMood; look?: [number, number] | null };
 export type MoltenHandle = { set(next: MoltenOptions): void; stop(): void };
 export function molten(canvas: HTMLCanvasElement, options?: MoltenOptions): MoltenHandle;

@@ -23,8 +23,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
 bundler. The comments are for whoever reads `src/`; a page needn't download them, so `npm run build` makes each module
-small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 157 KB
-→ 67 KB for the nine). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
+small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 170 KB
+→ 71 KB for the ten). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
 `src/` and makes it small itself.
 
 ## The ASCII backdrop
@@ -205,7 +205,10 @@ if (from) {
 ```
 
 Both pages need, in their CSS, `@view-transition { navigation: auto; }` and, for this move only (its view transition
-type is `atem-pass`), the browser's cross-fade off:
+type is `atem-pass`), the browser's resizing of the page off (a phone's address bar, shown again on the new page, changes
+the page's height):
+`html:active-view-transition-type(atem-pass)::view-transition-group(root) { animation: none; }`;
+its cross-fade off:
 `html:active-view-transition-type(atem-pass)::view-transition-old(root), html:active-view-transition-type(atem-pass)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }`;
 and in their
 `<head>`, before anything else, the classic script `HEAD` (pasted as it is: a module runs too late for the browser's
@@ -249,12 +252,14 @@ drawMolten(ctx, 620, t, { glad: true, world: picture, worldStamp: frameNo });   
 ```
 
 It draws with WebGL into one canvas of its own (one for the page) and then onto yours; without WebGL it draws the glyph
-agent. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its copies). A backdrop
-can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on screen, so
-`mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on the GPU
-(nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's task,
-reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not yet,
-so a mirror of it keeps its last copy.
+agent. So it does while the browser has taken the canvas's context (a lost one: the GPU was reset, or the page held too
+many): the glyph agent stands in, and once the context is back the next frame is the stone again, its world with it,
+whatever its stamp. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its
+copies). A backdrop can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on
+screen, so `mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on
+the GPU (nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's
+task, reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not
+yet, so a mirror of it keeps its last copy.
 
 ## The mark
 
@@ -314,7 +319,7 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 ## Rules
 
 - One colour per product, the one in `tokens.js`.
-- The colour cursor never blinks: the field is its motion.
+- Only the solid cursor moves: it blinks. The colour cursor holds still: it is the favicon's picture.
 - Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
 - Fonts load from the same origin as the page: no third party sees a visit.
@@ -347,10 +352,12 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise `version` in `package.json`, commit, and tag it: `git tag v0.18.5 && git push origin main v0.18.5`.
-   CI checks it again, and a tag gets a release with every product's icons (`icons.zip`) and the small modules
-   (`min.zip`).
-3. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
+2. Raise the version with `npm version 0.18.5 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
+   neither commits nor tags), commit, and push `main`: `git push origin main`. CI checks it again; wait until it has
+   passed.
+3. Then tag that commit and push the tag: `git tag v0.18.5 && git push origin v0.18.5`. CI checks the tag too, and makes
+   it a release with every product's icons (`icons.zip`) and the small modules (`min.zip`).
+4. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
    North Star `npm run atem-kit -- v0.18.5`, on atem-lab.com `scripts/kit.sh v0.18.5` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
@@ -359,8 +366,9 @@ meet another version's.
 
 `npm run check` (and CI, on every push):
 
-- **Modules and types**: every module loads in a browser; each `.d.ts` declares the names its module exports (the
-  names, not their types).
+- **Modules and types**: every module loads in a browser; each `.d.ts` declares the names its module exports. Their
+  types are checked apart, by `npm run types` (CI runs it before the checks): TypeScript reads every `.d.ts`, strictly,
+  and `scripts/types.ts`, which uses each module as an app does and gives it options that must be refused.
 - **The backdrop**: it draws in both themes and with options of its own, moves, density does what it says, and the
   field still shows after a day; after weeks it moves each step as in its first hours, and across a restart no more
   than usual. It starts again on a canvas after `stop()` (its background following the theme; one asked to be
@@ -413,6 +421,11 @@ meet another version's.
   and its width within 2 %, regular and bold (in CI, which installs Liberation Sans; a machine without Arial or a twin
   skips it).
 - **The agent**: it draws in both themes and in a box that isn't square.
+- **Molten**: it draws in both themes and in a box that isn't square, mirrors its world, and isn't sent the same picture
+  again while its stamp holds. Its context lost, the glyph agent is drawn, to the pixel, from that very frame; back, the
+  same stone and world as before, on the same one context. The glyph agent stands at the angle asked for, however late.
+  Lost while it builds or draws, nothing is reported; a shader that doesn't compile is reported once, and the glyph
+  agent drawn from then on.
 - **The mark**: the products are `atem`, `ns` and `orrery`, and `name.css` gives each its colour and face by that key;
   the blink says the same in `tokens.js` and `name.css` (on 55 % of 1.1 s), and `tokens.css` the same colours and
   easing as `tokens.js`. Every product's favicon is

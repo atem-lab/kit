@@ -6,7 +6,8 @@
 //
 //   drawMolten(ctx, size, t, state)   one frame into a size × size square, as drawAgent does; everything it shows is in
 //                                     `state` (its flow and turn too, else from t). Drawn with WebGL into a canvas of
-//                                     its own (one for the page), then onto ctx; without WebGL it draws agent.js's.
+//                                     its own (one for the page), then onto ctx; without WebGL, or while its context
+//                                     is lost, it draws agent.js's.
 //   molten(canvas, options)           a living one in a canvas sized by CSS, as agent() is: it turns, blinks, glances,
 //                                     flows faster as it thinks; set({ mood, world, ... }) changes it; stop() ends it.
 //
@@ -152,25 +153,38 @@ const ACCENT = { dark: tokenColors.cyan, light: '#0095ad' }, WARM = { dark: '#ff
 const PAPER = { dark: '#000000', light: '#f3f3f3' };
 const MAX = 720;
 
-// The page's one renderer: a canvas of its own, made at the first draw; null where there is no WebGL.
+// The page's one renderer: a canvas and a WebGL context of its own, made at the first draw; null where there is no WebGL
+// (or its shader doesn't compile, said once). What it holds on the GPU (`held`: the program, the quad, the world's
+// picture and which one was sent) is built by the draw that finds none: the first, and the next after a lost context
+// came back. renderer() gives null while the context is lost, and nothing then is kept or taken for a failure.
 let gpu;
 function renderer() {
-  if (gpu !== undefined) return gpu;
-  gpu = null;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = MAX;
-  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
-  if (!gl) return gpu;
-  let P;
-  try { P = program(gl, FS); } catch (e) { setTimeout(() => { throw e; }); return gpu; }
-  quad(gl);
-  const tex = texture(gl);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-  const lin = new Map(), L = (hex) => lin.get(hex) || (lin.set(hex, new Float32Array(hexLin(hex))), lin.get(hex));
-  let sent = { world: null, stamp: NaN };
-  gpu = { canvas, gl, P, tex, L, sent };
+  if (gpu === undefined) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = MAX;
+    const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+    const made = gpu = gl && { canvas, gl, held: null };
+    // Kept from its default, the browser gives the context back when it can.
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); made.held = null; });
+  }
+  if (!gpu || gpu.gl.isContextLost()) return null;
+  if (!gpu.held) {
+    const { gl } = gpu;
+    try {
+      const P = program(gl, FS);
+      quad(gl);
+      const tex = texture(gl);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gpu.held = { P, tex, sent: { world: null, stamp: NaN } };
+    } catch (e) {
+      if (!gl.isContextLost()) { gpu = null; setTimeout(() => { throw e; }); }
+      return null;
+    }
+  }
   return gpu;
 }
+// A colour in linear light, worked out once.
+const lin = new Map(), L = (hex) => lin.get(hex) || (lin.set(hex, new Float32Array(hexLin(hex))), lin.get(hex));
 
 /**
  * A small copy of a backdrop for molten to mirror. Best from the backdrop's onDrawn hook, which runs just after it has
@@ -221,10 +235,14 @@ export function speech(t) {
   return Math.min(1, syll * word * (0.55 + 0.6 * n(t * 5.3)));
 }
 
+// The glyph agent in the stone's place, turned as far as the stone is: here spin is an angle, drawAgent's is a rate (it
+// turns by t × (spin + think × 1.4)). At t = 0 no rate gives an angle: it is drawn as drawAgent has it then, unturned.
+const standIn = (ctx, size, t, state) => drawAgent(ctx, size, t, t && state.spin != null ? { ...state, spin: state.spin / t - (state.think || 0) * 1.4 } : state);
+
 export function drawMolten(ctx, size, t, state = {}) {
   const R = renderer();
-  if (!R) return drawAgent(ctx, size, t, state);
-  const { gl, P, tex, L, sent } = R, u = P.u;
+  if (!R) return standIn(ctx, size, t, state);
+  const { gl, held: { P, tex, sent } } = R, u = P.u;
   const theme = state.theme === 'light' ? 'light' : 'dark';
   const px = Math.max(16, Math.min(MAX, Math.round(size)));
   const blink = state.blink ?? (t % 4.1 < 0.12 ? 0.12 : 1 - (state.think || 0) * 0.45);
@@ -250,6 +268,7 @@ export function drawMolten(ctx, size, t, state = {}) {
   u.uWarm && gl.uniform3fv(u.uWarm, L(WARM[theme]));
   u.uStops && gl.uniform3fv(u.uStops, STOPS_LINEAR);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (gl.isContextLost()) return standIn(ctx, size, t, state); // lost while it drew: the canvas is blank
   ctx.clearRect(0, 0, size, size);
   ctx.drawImage(R.canvas, 0, MAX - px, px, px, 0, 0, size, size);
 }

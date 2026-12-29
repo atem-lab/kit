@@ -225,7 +225,8 @@ export function ascii(canvas, options = {}) {
     touch();
   }
 
-  // The canvas follows its CSS box at 1–2 canvas px per CSS px, measured each frame (the layout a frame needs anyway).
+  // The canvas follows its CSS box at 1–2 canvas px per CSS px; the box is measured when its size changes, never read
+  // each frame (field.js's cssBox and frameLoop).
   // On a machine that can't keep up (field.js's slowMachine) at half of that, a cell half as many canvas px: the same glyphs
   // at the same size on screen, from a quarter of the pixels.
   let cols = 0, rows = 0, cellNow = 0, size = { w: 1, h: 1 };
@@ -350,5 +351,3 @@ export function ascii(canvas, options = {}) {
   if (host) Object.defineProperty(api, 'picture', { get: () => (resources.gpu ? resources.gpu.out.texture : null) });
   return api;
 }
-
-/** The ASCII backdrop by its name, beside obsidian: the same function as backdrop. */

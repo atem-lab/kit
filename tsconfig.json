@@ -1,0 +1,14 @@
+{
+  // npm run types: the .d.ts files, and scripts/types.ts, which uses them as an app does. Nothing is written.
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": false,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": []
+  },
+  "include": ["src/*.d.ts", "scripts/types.ts"]
+}

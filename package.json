@@ -70,6 +70,7 @@
     "icons": "node scripts/icons.mjs",
     "demo": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
+    "types": "tsc",
     "check": "node scripts/build.mjs && node scripts/check.mjs"
   },
   "repository": {
@@ -79,6 +80,7 @@
   "private": true,
   "license": "UNLICENSED",
   "devDependencies": {
-    "esbuild": "^0.25.12"
+    "esbuild": "^0.25.12",
+    "typescript": "^7.1.2"
   }
 }
