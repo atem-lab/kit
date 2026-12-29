@@ -1,7 +1,7 @@
 # The kit's checks on every push and pull request; on a version tag (v*) also a release with every product's icons
 # (icons.zip) and the modules made small (min.zip, scripts/build.mjs).
 # WebGL is drawn in software here, so the checks are slow: src/ and the small files are checked at once, on a machine each.
-# Actions are pinned to a commit (the v4 named beside it); only the release job may write to the repo.
+# Actions are pinned to a commit (its version named beside it); only the release job may write to the repo.
 name: check
 on:
   push:
