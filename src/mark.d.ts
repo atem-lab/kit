@@ -8,7 +8,8 @@ export type IconOptions = {
   /**
    * The cursor in mode 'bleed'. solid: the product's colour, 44 % of the height (it blinks: see `on`); fav: the favicon's
    * picture (all of the field's colours for ATEM, the product's shades for the others), never moving, 62 % of the
-   * height, as the touch and app icons have it. Mode 'fav' draws the favicon whatever this is. Default 'solid'.
+   * height, as the touch and app icons have it. Mode 'fav' draws the favicon whatever this is. A `still` product
+   * (the backoffice) is always 'fav'. Default 'solid'.
    */
   variant?: 'solid' | 'fav';
   /**
@@ -39,7 +40,7 @@ export type WordOptions = {
   plain?: boolean;
   /** Only the label's first `typed` letters (0: ATEM, the bar and the cursor), as name.js types it. Default: all of it. */
   typed?: number;
-  /** The cursor after the name. solid: the product's colour; colour: the favicon's picture (the logo for files). Default 'solid'. */
+  /** The cursor after the name. solid: the product's colour; colour: the favicon's picture (the logo for files), and always a `still` product's. Default 'solid'. */
   variant?: 'solid' | 'colour';
   /** false: the blink's off frame, the solid cursor left out. The colour cursor never blinks. Default true. */
   on?: boolean;
@@ -65,8 +66,9 @@ export function wordWidth(ctx: Ctx, options: { m: number; product?: ProductKey; 
 export function word(ctx: Ctx, options: WordOptions): number;
 /**
  * The link preview, filling W × H from the canvas's top left corner (designed at 1200 × 630): on black, the name with
- * the colour cursor and the address under it. Needs Geist Mono too. product: default 'atem'.
+ * the colour cursor and the address under it. Needs Geist Mono too. The backoffice is
+ * nobody's to preview: it has none. product: default 'atem'.
  */
-export function og(ctx: Ctx, W: number, H: number, product?: ProductKey): void;
+export function og(ctx: Ctx, W: number, H: number, product?: Exclude<ProductKey, 'backoffice'>): void;
 /** The favicon as an SVG document (viewBox 0 0 16 16): the same picture `icon` draws in mode 'fav'. product: default 'atem'. */
 export function faviconSvg(product?: ProductKey): string;

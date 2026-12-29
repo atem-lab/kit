@@ -41,7 +41,8 @@ for (const p of Object.keys(mark.products)) {
       ctx.drawImage(c, x0, y0, iw, ih, pad, pad, iw, ih);
     });
   }
-  out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
+  // The backoffice is ATEM's own tool, nobody's to share: no link preview.
+  if (p !== 'backoffice') out[`${dir}og.png`] = png(1200, 630, (ctx) => mark.og(ctx, 1200, 630, p));
 }
 document.getElementById('out').textContent = JSON.stringify(out);
 } catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e && e.stack || e) }); }

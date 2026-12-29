@@ -39,10 +39,11 @@ for (const [m, names] of Object.entries(exports)) {
 // slow machine's way).
 // Out of view: field + 0.95 KB (where the canvas is, and a backdrop's time through its rests), agent + 0.3 KB (the same for a
 // living one's frames, which molten shares).
+// The backoffice's mark (its own wave, a label in ATEM's face, no blinking cursor): mark + 0.35 KB, tokens + 0.15 KB.
 const BUDGET = {
   'dist/min/src/field.js': 18000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
-  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5700, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4200,
-  'dist/min/src/tokens.js': 800,
+  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5800, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4200,
+  'dist/min/src/tokens.js': 900,
 };
 const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files
 if (small) for (const [file, max] of Object.entries(BUDGET)) {

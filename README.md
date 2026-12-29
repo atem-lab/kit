@@ -12,10 +12,10 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Plus Jakarta Sans at 520, its letters spaced by hand: `ATEM_SPACING`, `ATEM_HTML` for name.css; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
-| `src/name.css` | The name in HTML and CSS, with its blinking cursor: its size `--name-size` (the mono size m; ATEM 1.04 m), a product's name alone with `data-bare`, the label white with only the cursor in the product's colour with `data-plain`, the colour cursor (the favicon's picture, still) with `data-cursor="colour"`. |
+| `src/name.css` | The name in HTML and CSS, with its blinking cursor: its size `--name-size` (the mono size m; ATEM 1.04 m), a product's name alone with `data-bare`, ATEM over the product's label without the bar with `data-stacked`, the label white with only the cursor in the product's colour with `data-plain`, the colour cursor (the favicon's picture, still) with `data-cursor="colour"`. |
 | `src/name.js` | The name's inside written once for every page (`nameHTML(product, { bare })`), and its cursor typing a product after ATEM and taking it back (`typeName(el).to('ns' \| null)`, a letter every 70 ms, back every 35, at once under reduced motion). |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Plus Jakarta Sans (the name: one variable file, weight 200–800, and one for Latin Extended), Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
-| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview, drawn by `mark.js`. |
+| `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview (none for the backoffice), drawn by `mark.js`. |
 | `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
 | `scripts/check.mjs` | `npm run check`: the kit checks itself in headless Chrome, the source and the small files (below). |
 | `banners/` | **Banners**: obsidian at its soft, coloured best, for LinkedIn's covers (`linkedin-company.png` 4224 × 716, `linkedin-personal.png` 4752 × 1188, and `linkedin-personal-logo.png`: that one turned, with ATEM's logo). Chosen frames, kept as files (below). |
@@ -279,13 +279,13 @@ yet, so a mirror of it keeps its last copy.
 
 ## The mark
 
-A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two:
+A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two (the backoffice only the second):
 
 - **solid**: the cursor in the product's colour, blinking (on 55 % of 1.1 s). ATEM white `#ffffff`, North Star cyan `#2de2e6`, Orrery red `#e8264f`.
-- **colour**: the cursor filled with the product's colours, **never moving**: all of the field's colours for ATEM, shades of blue for North Star, shades of red for Orrery. It is the favicon's picture (below) wherever it is, so a file, a link preview, an icon and a tab show the same cursor. The one cursor that moves is the solid one, which blinks.
+- **colour**: the cursor filled with the product's colours, **never moving**: all of the field's colours for ATEM, shades of blue for North Star, shades of red for Orrery, and for the backoffice, ATEM's own tool, black and white with obsidian's ice blue and copper at the light's edges. It is the favicon's picture (below) wherever it is, so a file, a link preview, an icon and a tab show the same cursor. The one cursor that moves is the solid one, which blinks. The backoffice has no solid one (`still: true` in `tokens.js`): asked for it, `mark.js` and `name.css` draw the colour one.
 
 ```js
-import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (North Star), 'orrery'
+import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (North Star), 'orrery', 'backoffice'
 
 // The name needs its faces first (fonts.css): Plus Jakarta Sans; JetBrains Mono for North Star, Major Mono Display for Orrery.
 await Promise.all(['520 20px "Plus Jakarta Sans"', '400 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
@@ -454,7 +454,8 @@ software, which is slow, so it runs the two parts at the same time, on a machine
   same stone and world as before, on the same one context. The glyph agent stands at the angle asked for, however late.
   Lost while it builds or draws, nothing is reported; a shader that doesn't compile is reported once, and the glyph
   agent drawn from then on.
-- **The mark**: the products are `atem`, `ns` and `orrery`, and `name.css` gives each its colour and face by that key;
+- **The mark**: the products are `atem`, `ns`, `orrery` and `backoffice`, and `name.css` gives each its colour and face by that key
+  (the backoffice the colour cursor, never blinking); stacked, ATEM stands over the label without the bar;
   the blink says the same in `tokens.js` and `name.css` (on 55 % of 1.1 s), and `tokens.css` the same colours and
   easing as `tokens.js`. Every product's favicon is
   right to the pixel, edge to edge, in its own colours, and its SVG the same picture. Each colour cursor is in its own

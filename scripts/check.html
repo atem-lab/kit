@@ -482,7 +482,7 @@ await check('molten: in a box that is not square', async () => {
 const hue = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
 // The favicon, pixel by pixel: the cursor 8 × 16 at (4, 0), filled edge to edge and nothing round it; in its product's
 // colours (many for ATEM); and favicon.svg the same picture as the canvas draws.
-for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
+for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12], ['backoffice', (h) => h <= 45 || (h >= 170 && h <= 250)]]) {
   await check(`favicon pixels, ${product}`, async () => {
     const draw = (px) => { const cv = document.createElement('canvas'); cv.width = cv.height = px; mark.icon(cv.getContext('2d'), px, { product }); return cv; };
     for (const px of [16, 32, 48]) {
@@ -599,9 +599,9 @@ await check('mark: measuring the name leaves the context as it was', () => {
 
 // The products' keys, and the name in HTML (name.css, here without tokens.css, as a page may load it): every product
 // with a label has its rule under its key, so its label and cursor are in the product's own colour and face.
-await check('products: atem, ns, orrery, and name.css knows each by its key', async () => {
+await check('products: atem, ns, orrery, backoffice, and name.css knows each by its key', async () => {
   const keys = Object.keys(mark.products).join(', ');
-  if (keys !== 'atem, ns, orrery') return `the products are ${keys}`;
+  if (keys !== 'atem, ns, orrery, backoffice') return `the products are ${keys}`;
   await document.fonts.load('400 20px "Major Mono Display"');
   const css = (c) => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; };
   const out = [];
@@ -612,9 +612,11 @@ await check('products: atem, ns, orrery, and name.css knows each by its key', as
     if (P.label) a.lastChild.textContent = P.label;
     document.body.append(a);
     const cursor = getComputedStyle(a, '::after').backgroundColor, of = P.label && getComputedStyle(a.lastChild);
-    if (cursor !== css(P.ink)) out.push(`${key}: the cursor is ${cursor}, not ${P.ink}`);
+    const after = getComputedStyle(a, '::after');
+    if (P.still && (after.animationName !== 'none' || !after.backgroundImage.startsWith('url('))) out.push(`${key}: its cursor should be the colour one, still, and is ${after.backgroundImage.slice(0, 30)}, animation ${after.animationName}`);
+    if (!P.still && cursor !== css(P.ink)) out.push(`${key}: the cursor is ${cursor}, not ${P.ink}`);
     if (of && of.color !== css(P.ink)) out.push(`${key}: the label is ${of.color}, not ${P.ink}`);
-    const face = P.face === 'major' ? 'Major Mono Display' : 'JetBrains Mono';
+    const face = { major: 'Major Mono Display', mono: 'JetBrains Mono', lab: 'Plus Jakarta Sans' }[P.face];
     if (of && !of.fontFamily.replace(/["']/g, '').startsWith(face)) out.push(`${key}: the label is in ${of.fontFamily}, not ${face}`);
     a.remove();
   }
@@ -668,7 +670,7 @@ await check('name: one cursor size, bare and typed names alike in HTML and on a 
     document.body.append(a); return a;
   };
   const sizes = new Set();
-  for (const p of ['atem', 'ns', 'orrery']) for (const bare of p === 'atem' ? [false] : [false, true]) for (const typed of p === 'atem' || bare ? [undefined] : [undefined, 0, 3]) {
+  for (const p of ['atem', 'ns', 'orrery', 'backoffice']) for (const bare of p === 'atem' ? [false] : [false, true]) for (const typed of p === 'atem' || bare ? [undefined] : [undefined, 0, 3]) {
     const a = make(p, { bare }, typed), c = getComputedStyle(a, '::after');
     sizes.add(`${parseFloat(c.width).toFixed(2)}×${parseFloat(c.height).toFixed(2)}`);
     const html = a.getBoundingClientRect().width, cw = mark.wordWidth(ctx, { m, product: p, bare, typed });
@@ -683,7 +685,7 @@ await check('name: one cursor size, bare and typed names alike in HTML and on a 
 // name.css's colour cursor is faviconSvg's picture for each product, and data-plain leaves only the cursor coloured.
 await check('name: data-cursor=colour is the favicon, data-plain the label in ink', async () => {
   const out = [], css = await (await fetch('../src/name.css')).text();
-  for (const [sel, p] of [['.name[data-cursor=colour]', 'atem'], ['.name[data-of=ns][data-cursor=colour]', 'ns'], ['.name[data-of=orrery][data-cursor=colour]', 'orrery']]) {
+  for (const [sel, p] of [['.name[data-cursor=colour]', 'atem'], ['.name[data-of=ns][data-cursor=colour]', 'ns'], ['.name[data-of=orrery][data-cursor=colour]', 'orrery'], ['.name[data-of=backoffice]', 'backoffice']]) {
     const want = encodeURIComponent(mark.faviconSvg(p).replace('viewBox="0 0 16 16"', 'viewBox="4 0 8 16" preserveAspectRatio="none"')).replace(/'/g, '%27');
     const line = css.split('\n').find((l) => l.startsWith(sel + ' {'));
     if (!line || !line.includes(`url("data:image/svg+xml,${want}")`)) out.push(`${p}: name.css's colour cursor is not faviconSvg('${p}')`);
@@ -694,6 +696,24 @@ await check('name: data-cursor=colour is the favicon, data-plain the label in in
     const of = getComputedStyle(a.firstChild).color, ink = getComputedStyle(a).color, cur = getComputedStyle(a, '::after');
     if (of !== ink) out.push(`${p} plain: the label is ${of}, the name ${ink}`);
     if (!cur.backgroundImage.startsWith('url("data:image/svg+xml') || cur.animationName !== 'none') out.push(`${p}: the colour cursor is ${cur.backgroundImage.slice(0, 40)}, animation ${cur.animationName}`);
+    a.remove();
+  }
+  return out.length ? out.join('; ') : true;
+});
+// data-stacked: ATEM over the label, no bar between them, the same letters and cursor, the cursor on the label's line.
+await check('name: stacked, ATEM stands over the label without the bar', async () => {
+  await Promise.all(['520 40px "Plus Jakarta Sans"', '400 40px "JetBrains Mono"', '400 40px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+  const { nameHTML } = await import('../src/name.js'), out = [], m = 40;
+  for (const p of ['ns', 'orrery', 'backoffice']) {
+    const a = document.createElement('span'); a.className = 'name'; a.dataset.of = p; a.dataset.stacked = ''; a.style.cssText = `position:absolute;left:0;top:0;--name-size:${m}px`;
+    a.innerHTML = nameHTML(p); document.body.append(a);
+    const box = (s) => a.querySelector(s).getBoundingClientRect(), lab = box('.lab'), of = box('.of'), all = a.getBoundingClientRect(), cur = getComputedStyle(a, '::after');
+    if (getComputedStyle(a.querySelector('.slash')).display !== 'none') out.push(`${p}: the bar is there`);
+    if (of.top < lab.bottom - 1) out.push(`${p}: the label starts at ${of.top.toFixed(1)}, ATEM ends at ${lab.bottom.toFixed(1)}`);
+    if (Math.abs(of.left - lab.left) > 0.1 * m) out.push(`${p}: the label starts ${(of.left - lab.left).toFixed(1)} px from ATEM's start`);
+    if (Math.abs(parseFloat(cur.width) - 0.4472 * m) > 0.05) out.push(`${p}: the cursor is ${cur.width} wide`);
+    if (Math.abs(all.right - of.right - parseFloat(cur.marginLeft) - parseFloat(cur.width)) > 1) out.push(`${p}: the cursor is not right after the label (${(all.right - of.right).toFixed(1)} px)`);
+    if (all.height > 2.2 * m) out.push(`${p}: ${all.height.toFixed(1)} px tall for two lines at ${m}`);
     a.remove();
   }
   return out.length ? out.join('; ') : true;
