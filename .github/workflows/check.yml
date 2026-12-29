@@ -22,8 +22,10 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - name: fonts the checks measure against (Arial's metric twin)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
-      - name: esbuild, for the small modules
+      - name: esbuild, for the small modules, and typescript, for the types
         run: npm ci
+      - name: types (the .d.ts files, used as an app does)
+        run: npm run types
       - name: checks (builds dist/min first)
         run: npm run check
       - name: icons

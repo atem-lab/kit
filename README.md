@@ -249,12 +249,14 @@ drawMolten(ctx, 620, t, { glad: true, world: picture, worldStamp: frameNo });   
 ```
 
 It draws with WebGL into one canvas of its own (one for the page) and then onto yours; without WebGL it draws the glyph
-agent. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its copies). A backdrop
-can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on screen, so
-`mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on the GPU
-(nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's task,
-reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not yet,
-so a mirror of it keeps its last copy.
+agent. So it does while the browser has taken the canvas's context (a lost one: the GPU was reset, or the page held too
+many): the glyph agent stands in, and once the context is back the next frame is the stone again, its world with it,
+whatever its stamp. A picture sent once is kept while `worldStamp` stays the same (a mirror's own stamp counts its
+copies). A backdrop can't be mirrored by its canvas at any moment: a WebGL canvas reads back blank once its frame is on
+screen, so `mirror()`'s `copy()` is called from the backdrop's `onDrawn` hook, just after it has drawn, and copies on
+the GPU (nothing read back). `take()` is for an `onFrame` hook (before it draws): it copies at the end of that frame's
+task, reading the copy back to see whether the backdrop drew. The ASCII backdrop and obsidian have both hooks; carve not
+yet, so a mirror of it keeps its last copy.
 
 ## The mark
 
@@ -359,8 +361,9 @@ meet another version's.
 
 `npm run check` (and CI, on every push):
 
-- **Modules and types**: every module loads in a browser; each `.d.ts` declares the names its module exports (the
-  names, not their types).
+- **Modules and types**: every module loads in a browser; each `.d.ts` declares the names its module exports. Their
+  types are checked apart, by `npm run types` (CI runs it before the checks): TypeScript reads every `.d.ts`, strictly,
+  and `scripts/types.ts`, which uses each module as an app does and gives it options that must be refused.
 - **The backdrop**: it draws in both themes and with options of its own, moves, density does what it says, and the
   field still shows after a day; after weeks it moves each step as in its first hours, and across a restart no more
   than usual. It starts again on a canvas after `stop()` (its background following the theme; one asked to be
@@ -413,6 +416,11 @@ meet another version's.
   and its width within 2 %, regular and bold (in CI, which installs Liberation Sans; a machine without Arial or a twin
   skips it).
 - **The agent**: it draws in both themes and in a box that isn't square.
+- **Molten**: it draws in both themes and in a box that isn't square, mirrors its world, and isn't sent the same picture
+  again while its stamp holds. Its context lost, the glyph agent is drawn, to the pixel, from that very frame; back, the
+  same stone and world as before, on the same one context. The glyph agent stands at the angle asked for, however late.
+  Lost while it builds or draws, nothing is reported; a shader that doesn't compile is reported once, and the glyph
+  agent drawn from then on.
 - **The mark**: the products are `atem`, `ns` and `orrery`, and `name.css` gives each its colour and face by that key;
   the blink says the same in `tokens.js` and `name.css` (on 55 % of 1.1 s), and `tokens.css` the same colours and
   easing as `tokens.js`. Every product's favicon is
