@@ -383,10 +383,12 @@ meet another version's.
 
 ## Checks
 
-`npm run check` (and CI, on every push):
+`npm run check` (and CI, on every push). `npm run check -- source` runs only the checks on `src/`, with the fonts'
+bytes and the pictures; `npm run check -- small` only those on the small files, with their bytes. CI draws WebGL in
+software, which is slow, so it runs the two parts at the same time, on a machine each.
 
 - **Modules and types**: every module loads in a browser; each `.d.ts` declares the names its module exports. Their
-  types are checked apart, by `npm run types` (CI runs it before the checks): TypeScript reads every `.d.ts`, strictly,
+  types are checked apart, by `npm run types` (CI runs it too): TypeScript reads every `.d.ts`, strictly,
   and `scripts/types.ts`, which uses each module as an app does and gives it options that must be refused.
 - **The backdrop**: it draws in both themes and with options of its own, moves, density does what it says, and the
   field still shows after a day; after weeks it moves each step as in its first hours, and across a restart no more
@@ -461,7 +463,7 @@ meet another version's.
   cursor on black and nothing else. Measuring the name leaves the canvas's font as it was.
 - **The demo**: `demo.html` loads without an error and draws every product's marks.
 
-The pictures go to `dist/check/`, cleared each run (CI keeps them as an artifact).
+The pictures go to `dist/check/`, cleared each time `src/` is checked (CI keeps them as an artifact, `pictures`).
 
 ## Licence
 

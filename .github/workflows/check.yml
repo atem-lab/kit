@@ -1,5 +1,6 @@
 # The kit's checks on every push and pull request; on a version tag (v*) also a release with every product's icons
 # (icons.zip) and the modules made small (min.zip, scripts/build.mjs).
+# WebGL is drawn in software here, so the checks are slow: src/ and the small files are checked at once, on a machine each.
 # Actions are pinned to a commit (the v4 named beside it); only the release job may write to the repo.
 name: check
 on:
@@ -7,11 +8,48 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+# A newer push to a pull request stops its older run. A run of main or of a tag has a group of its own (its run's id):
+# sharing one, even without cancelling, a run that waits would be dropped for a newer one.
+concurrency:
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   check:
+    name: check (${{ matrix.part }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false # one part's failure doesn't hide what the other finds
+      matrix:
+        include:
+          - part: source
+            artifact: pictures
+            path: dist/check
+          - part: small
+            artifact: min
+            path: dist/min
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: fonts the checks measure against (Arial's metric twin)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
+      - name: esbuild, for the small modules
+        run: npm ci
+      - name: checks (builds dist/min first)
+        run: npm run check -- ${{ matrix.part }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+  icons:
+    name: version, types and icons
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -20,32 +58,36 @@ jobs:
       - name: package.json and the tag agree
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - name: fonts the checks measure against (Arial's metric twin)
+      - name: fonts, the same as the checks have
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
-      - name: esbuild, for the small modules, and typescript, for the types
+      - name: typescript, for the types
         run: npm ci
       - name: types (the .d.ts files, used as an app does)
         run: npm run types
-      - name: checks (builds dist/min first)
-        run: npm run check
       - name: icons
         run: npm run icons
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: pictures
-          path: dist/
+          name: icons
+          path: dist/icons
   release:
-    needs: check
+    needs: [check, icons] # both parts of check, and icons
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      # An artifact holds what is inside the folder uploaded, not the folder: each goes back where it was.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: pictures
-          path: dist
+          name: icons
+          path: dist/icons
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: min
+          path: dist/min
       - name: release
         env:
           GH_TOKEN: ${{ github.token }}

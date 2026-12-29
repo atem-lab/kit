@@ -1,0 +1,18 @@
+# Once a month, one pull request for the workflow's actions and one for the npm packages (esbuild, typescript).
+# An action stays pinned to a commit: Dependabot moves the commit and the version named beside it together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ['*']
