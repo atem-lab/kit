@@ -32,7 +32,7 @@
 //   paused      true: hold still at the last frame; frame(t) moves it, set() and resizes redraw it          false
 //   field       false: no field, only empty cells (a mask still covers with them)                              true
 //   transparent true: a canvas that shows the page through where a mask leaves it open                       false
-//   onFrame     called every animation frame before drawing, with (backdrop, dt in ms)                         none
+//   onFrame     called every animation frame before drawing, with (backdrop, dt in ms), out of view too        none
 //   onDrawn     called just after it has drawn a frame, with (backdrop): its canvas can be read then           none
 //   adapt       false: always at full detail, however slow the frames come (see below)                        true
 //
@@ -43,6 +43,8 @@
 //
 // Paused, or at dim 0, with nothing changed, nothing easing and no onFrame, it asks for no animation frames until a
 // change (set, setTint, setDim, setMask) or a new size of its canvas.
+// Out of view (its canvas scrolled away) it rests as well, unless it has an onFrame or an onDrawn; back in view it is
+// where it would have been, with what changed meanwhile.
 //
 // It gives way on a machine that can't keep up (no graphics card: every pixel is the processor's work): when its
 // frames have come slower than 20 a second for two seconds it draws at half the canvas px (a quarter of the pixels,

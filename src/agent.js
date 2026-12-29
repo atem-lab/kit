@@ -4,7 +4,7 @@
 //   drawAgent(ctx, size, t, state)   draw one frame into a size × size square: everything it shows is in `state`, so a
 //                                    page can drive it from anything (a scroll, a script). Pure: no clock, no loop.
 //   agent(canvas, options)           a living one in a canvas sized by CSS: it turns, blinks, glances around by itself,
-//                                    and `set({ mood })` changes what it does. stop() ends it.
+//                                    and `set({ mood })` changes what it does. stop() ends it. Out of view it rests.
 //
 // state (all optional):
 //   theme  'dark' | 'light'                                                  'dark'
@@ -114,18 +114,39 @@ export function drawAgent(ctx, size, t, state = {}) {
 }
 
 /**
+ * The frames of a living one (agent, molten): draw() in each, none asked for while its canvas is out of view. It goes
+ * on by itself 300 px before the canvas comes in. A canvas with no box (not in the page, or display: none) goes on, as
+ * does any before the browser has said where it is, or where it can't say. Returns stop().
+ */
+export function whileSeen(canvas, draw) {
+  let raf = 0, away = false, stopped = false, seen = null;
+  const ask = () => { if (!raf && !away && !stopped) raf = requestAnimationFrame(run); };
+  const run = () => { raf = 0; if (away) return; draw(); ask(); };
+  if (typeof IntersectionObserver !== 'undefined') {
+    seen = new IntersectionObserver((told) => {
+      const e = told[told.length - 1];
+      away = !e.isIntersecting && e.boundingClientRect.width > 0;
+      ask();
+    }, { rootMargin: '300px', scrollMargin: '300px' });
+    seen.observe(canvas);
+  }
+  ask();
+  return () => { stopped = true; cancelAnimationFrame(raf); if (seen) seen.disconnect(); };
+}
+
+/**
  * A living agent in a canvas (sized by CSS). options: theme, colors, fps (30).
- * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look, fps }) changes it; moods ease in.
+ * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look, fps }) changes it; moods ease in. Out of
+ * view it asks for no frames; it comes back as it would be by then.
  */
 export function agent(canvas, options = {}) {
   let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
   const ctx = canvas.getContext('2d');
   const eased = { think: 0, talk: 0, eat: 0 };
-  let raf = 0, last = -1, easedAt = 0, stopped = false;
+  let last = -1, easedAt = 0;
   const start = performance.now();
   if (document.fonts) document.fonts.load("700 33px 'JetBrains Mono'").then(() => { resetAgentGlyphs(); last = -1; }, () => {});
-  function tick() {
-    if (stopped) return;
+  const stop = whileSeen(canvas, () => {
     const fps = Number.isFinite(o.fps) ? Math.max(1, o.fps) : 30;
     const t = (performance.now() - start) / 1000, step = Math.floor(t * fps);
     if (step !== last) {
@@ -135,8 +156,8 @@ export function agent(canvas, options = {}) {
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const size = Math.min(w, h);
-      // Moods ease by time (12 % a 30th of a second), whatever the fps.
-      const k = 1 - Math.pow(0.88, Math.min(1, t - easedAt) * 30);
+      // Moods ease by time (12 % a 30th of a second), whatever the fps; one set out of view has arrived by the return.
+      const k = 1 - Math.pow(0.88, (t - easedAt) * 30);
       easedAt = t;
       const goal = { think: o.mood === 'thinking' ? 1 : 0, talk: o.mood === 'talking' ? 1 : 0, eat: 0 };
       for (const key in eased) eased[key] += (goal[key] - eased[key]) * k;
@@ -148,11 +169,9 @@ export function agent(canvas, options = {}) {
       drawAgent(ctx, size, t, { theme: o.theme, colors: o.colors, think: eased.think, talk: eased.talk, eat: eased.eat, glad: o.mood === 'glad', look });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    raf = requestAnimationFrame(tick);
-  }
-  raf = requestAnimationFrame(tick);
+  });
   return {
     set(next) { for (const k in next || {}) if (next[k] !== undefined) o[k] = next[k]; },
-    stop() { stopped = true; cancelAnimationFrame(raf); },
+    stop,
   };
 }

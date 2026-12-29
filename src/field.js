@@ -597,10 +597,17 @@ function hook(f, ...args) { try { f(...args); } catch (e) { setTimeout(() => { t
 // canvas (or the window, or the screen's px per CSS px) is measured then, told to resized(), and a resting loop runs a
 // frame there and then: the browser tells it after its layout and before it paints, so the new size is drawn in the
 // frame that shows it. Waking it while it runs does nothing; stop() ends it.
-function frameLoop(canvas, frame, resized = () => {}) {
-  let raf = 0, stopped = false, watch = null, screen = null;
-  const run = () => { raf = 0; if (!stopped && frame(performance.now()) && !raf && !stopped) raf = requestAnimationFrame(run); };
-  const wake = () => { if (!raf && !stopped) raf = requestAnimationFrame(run); };
+// Out of view (`away`: the browser's IntersectionObserver has said so, of a canvas in the page) no frame is asked for,
+// woken or not, unless followed() says someone goes by its frames all the same. It goes on by itself NEAR the view, so
+// it is drawn before it is seen. Before the browser has said anything, or where it can't, it runs.
+const NEAR = '300px';
+function frameLoop(canvas, frame, resized = () => {}, followed = () => false) {
+  let raf = 0, stopped = false, watch = null, screen = null, seen = null, out = false;
+  const away = () => out && canvas.isConnected && !followed();
+  const wake = () => { if (!raf && !stopped && !away()) raf = requestAnimationFrame(run); };
+  const run = () => { raf = 0; if (!stopped && frame(performance.now())) wake(); };
+  // Where the canvas is, asked anew (the browser says it once, then only when it changes); till it answers, in view.
+  const look = () => { out = false; seen.disconnect(); seen.observe(canvas); };
   const sized = (entries) => {
     if (stopped) return;
     const was = boxes.get(canvas);
@@ -610,6 +617,10 @@ function frameLoop(canvas, frame, resized = () => {}) {
     if (told || (watch && !was)) boxes.set(canvas, r ? { w: r.width, h: r.height, dw: dev ? dev[0].inlineSize : 0, dh: dev ? dev[0].blockSize : 0 } : { w: canvas.clientWidth, h: canvas.clientHeight });
     const now = boxes.get(canvas);
     resized();
+    // One that had no box (display: none, or not in the page) may have come straight into view: drawn now. Any other
+    // out of view is drawn in its new size when it comes back.
+    if (out && !(was && was.w && was.h)) look();
+    if (away()) return;
     // A new box is drawn now, in the frame that shows it (this frame's own has already run, on the old one); a resting
     // loop draws whatever changed.
     if (raf && (!was || !now || was.w !== now.w || was.h !== now.h)) { cancelAnimationFrame(raf); raf = 0; }
@@ -628,6 +639,11 @@ function frameLoop(canvas, frame, resized = () => {}) {
     // Its device px where the browser says them (a new screen's px per CSS px is a new size), else its CSS box.
     try { watch.observe(canvas, { box: 'device-pixel-content-box' }); } catch { watch.observe(canvas); }
   }
+  if (typeof IntersectionObserver !== 'undefined') {
+    // (scrollMargin: the same inside a scrolling box, where the browser knows it)
+    seen = new IntersectionObserver((told) => { out = !told[told.length - 1].isIntersecting; if (!out) wake(); }, { rootMargin: NEAR, scrollMargin: NEAR });
+    look();
+  }
   addEventListener('resize', sized);
   dense();
   raf = requestAnimationFrame(run);
@@ -635,15 +651,51 @@ function frameLoop(canvas, frame, resized = () => {}) {
     wake,
     /** Whether a frame is asked for. */
     get waiting() { return !!raf; },
+    /** Whether it is out of view, and rests for it. */
+    get away() { return away(); },
     stop() {
       stopped = true;
       cancelAnimationFrame(raf); raf = 0;
       if (watch) watch.disconnect();
+      if (seen) seen.disconnect();
       boxes.delete(canvas);
       removeEventListener('resize', sized);
       if (screen) screen.removeEventListener('change', dense);
     },
   };
+}
+
+// A backdrop's time and its rests, in which no frame comes (frameClock's and carve's). `flowed`: where its own clock is,
+// in the field's seconds; `last`: the moment last drawn. A rest holds nothing up: its own clock flows on (paused, it
+// holds), counted in one go when the rest is over, however long it was (carve's frames count 250 ms at most), and `now`
+// says where the field is meanwhile. Out of view what eases has arrived by the return, too; at rest in view nothing
+// was easing, and what woke it starts from there.
+function timeline(start, last, options, speed, eased, slow) {
+  let at = performance.now(), rest = null;
+  const line = {
+    flowed: start, last,
+    /** The time the options' clock gives (NaN without one). */
+    outside: (o) => (typeof o.clock === 'function' ? o.clock() : NaN),
+    get now() {
+      if (!rest || rest.paused) return line.last;
+      const t = line.outside(rest);
+      return Number.isFinite(t) ? t : line.flowed + ((performance.now() - at) / 1000) * rest.speed;
+    },
+    /** A frame at `now` (ms): the time since the last. */
+    frame(now) { const gap = now - at; at = now; return gap; },
+    /** No frames from here on (the time till the next says nothing about drawing): false, for the loop. */
+    rest(away) { const { paused, clock } = options(); rest = { paused, clock, speed: speed(), away }; slow.rested(); return false; },
+    /** The rest is over, or, out of view still (`away`), goes on with the options as they are now: whether the field
+     * moved on unseen meanwhile. */
+    over(away) {
+      if (!rest) return false;
+      const was = rest, t = line.now, moved = t !== line.last, gap = line.frame(performance.now());
+      if (!was.paused) line.flowed += (gap / 1000) * was.speed;
+      if (away) { line.last = t; line.rest(away); } else { if (!was.away) eased.from(at); rest = null; }
+      return moved && was.away;
+    },
+  };
+  return line;
 }
 
 // The frames of a backdrop on its own clock (ascii, obsidian), which they share. Each frame: the pacer measures, the
@@ -652,29 +704,23 @@ function frameLoop(canvas, frame, resized = () => {}) {
 // or a change (touch) draws (b.render). A new moment draws nothing when the screen is the background whatever the
 // moment (b.still(): at dim 0). Paused, still or without WebGL (b.onGpu()), with nothing changed, nothing easing and no
 // onFrame, nothing can come of a frame: it rests until a change (touch, wake) or a new size; the time it rested at dim 0
-// still flows.
+// still flows. Out of view it rests too, unless it has a hook: onFrame is promised every frame, and onDrawn's (or a
+// mirror's take() in onFrame) shows the picture somewhere else, so with either it goes on drawing. What changes
+// meanwhile is drawn when it comes back, and the time it was away has flowed.
 // b: { options(), pace, eased, resize(), speed(), moment(flowed, at), render(t), still(), onGpu(), api, start }.
 function frameClock(canvas, b) {
   const { slow, eased } = b;
-  let frameAt = performance.now(), flowed = b.start, last = 0, dirty = true, stopped = false, rest = null;
-  // Woken from a rest: nothing eased while it rested, a paused clock didn't run (the time since isn't a frame's), and
-  // the time till the next frame says nothing about drawing.
-  const woke = () => {
-    if (!rest) return;
-    const now = performance.now();
-    if (rest.paused) frameAt = now;
-    eased.from(now); slow.rested();
-    rest = null;
-  };
-  let ticking = false;
+  const line = timeline(b.start, 0, b.options, b.speed, eased, slow);
+  let dirty = true, stopped = false, ticking = false;
+  const woke = () => { if (line.over(frames.away)) dirty = true; };
   const frames = frameLoop(canvas, (at) => {
     ticking = true;
     try { return tick(at); } finally { ticking = false; }
-  }, woke);
+  }, woke, () => { const o = b.options(); return !!(o.onFrame || o.onDrawn); });
   function tick(at) {
     if (stopped) return false;
-    const dt = at - frameAt;
-    frameAt = at;
+    woke();
+    const dt = line.frame(at);
     let o = b.options();
     if (slow.measure(dt, o)) dirty = true;
     b.resize();
@@ -682,16 +728,15 @@ function frameClock(canvas, b) {
     if (stopped) return false;
     o = b.options();
     if (eased.step(at)) dirty = true;
-    if (!o.paused) flowed += (dt / 1000) * b.speed();
-    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
-    const own = b.moment(flowed, at);
-    const t = o.paused ? last : Number.isFinite(outside) ? outside : own;
+    if (!o.paused) line.flowed += (dt / 1000) * b.speed();
+    const given = line.outside(o), own = b.moment(line.flowed, at);
+    const t = o.paused ? line.last : Number.isFinite(given) ? given : own;
     // A new moment draws, unless the screen is the background whatever the moment (dim 0); a change always does.
-    const due = dirty || (t !== last && !b.still());
-    if (due && slow.may(at)) { last = t; dirty = false; slow.drawn(at, b.onGpu()); b.render(t); }
-    if (dirty || eased.moving || typeof o.onFrame === 'function' || !(o.paused || b.still() || !b.onGpu())) return true;
-    rest = { paused: !!o.paused };
-    return false;
+    const due = dirty || (t !== line.last && !b.still());
+    if (due && slow.may(at)) { line.last = t; dirty = false; slow.drawn(at, b.onGpu()); b.render(t); }
+    const { away } = frames;
+    if (!away && (dirty || eased.moving || typeof o.onFrame === 'function' || !(o.paused || b.still() || !b.onGpu()))) return true;
+    return line.rest(away);
   }
   const wake = () => { woke(); frames.wake(); };
   return {
@@ -700,13 +745,14 @@ function frameClock(canvas, b) {
     /** Something may change (a tint, a dim, an option): frames come again. */
     wake,
     /** Draw the moment t now. */
-    draw(t) { b.resize(); last = t; dirty = false; b.render(t); },
+    draw(t) { b.resize(); line.last = t; dirty = false; b.render(t); },
     /** Go on from the moment t: it is the moment now (time says it at once, paused it is the one drawn), and the next
      * frame draws it. */
-    seek(t) { flowed = last = t; dirty = true; if (!ticking) wake(); },
-    get last() { return last; },
-    get flowed() { return flowed; },
-    set flowed(t) { flowed = t; },
+    seek(t) { woke(); line.flowed = line.last = t; dirty = true; if (!ticking) wake(); },
+    /** The field's time now: the moment last drawn, or, resting, where its clock has come to since. */
+    get last() { return line.now; },
+    get flowed() { return line.flowed; },
+    set flowed(t) { line.flowed = t; },
     get waiting() { return frames.waiting; },
     stop() { stopped = true; frames.stop(); },
   };
@@ -800,4 +846,4 @@ function gpuResources(canvas, context, what, build, free, built = () => {}, shad
 const hosted = Symbol('hosted');
 
 /** The parts the backdrops are built of (ascii, obsidian, carve; see above). */
-export const engine = { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, frameClock, gpuResources, hosted };
+export const engine = { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, timeline, frameClock, gpuResources, hosted };

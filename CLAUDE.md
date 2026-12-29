@@ -41,13 +41,14 @@ So a tag is what production sites take. Never tag, push or release unless asked.
 - Importing a module draws nothing and asks for no GPU.
 - ascii, obsidian and carve share `engine` in `src/field.js` (GPU context, frames, sizes, slow machines): a change to how
   a backdrop lives belongs there, not in one of them.
-- Each small module has a byte budget in `scripts/check.mjs`. `field.js` is at 16,982 of 17,000, so nearly any addition
+- Each small module has a byte budget in `scripts/check.mjs`. `field.js` is at 17,918 of 18,000, so nearly any addition
   goes over: raise a budget on purpose, with the reason in the comment there, never to let drift through.
 
 ## Checks
 
 - A behaviour change gets a check in `scripts/check.html` that fails before it.
-- The page runs on virtual time, and `requestAnimationFrame` and `ResizeObserver` are replaced: a backdrop's
+- The page runs on virtual time, and `requestAnimationFrame`, `ResizeObserver` and `IntersectionObserver` are replaced (a canvas is in view
+  until a check adds it to `gone`): a backdrop's
   animation frames come only from `await frames(n)`, never from waiting. `frame(t)` on a backdrop draws at once.
 
 ## Releasing

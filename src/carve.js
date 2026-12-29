@@ -21,7 +21,7 @@
 //   dim         how much shows, 0 none … 1 all                                                                    1
 //   paused      true: hold still; frame(t) draws a moment; settled, it asks for no frames                     false
 //   clock       () => seconds: the field's time from outside, used as it is (its own steps); null: its own    null
-//   onFrame     (carve, dt) => …, every animation frame before drawing (with or without WebGL)                null
+//   onFrame     (carve, dt) => …, every animation frame before drawing (without WebGL, or out of view, too)   null
 //   background  the page under it, any CSS colour; undefined: the theme's                                     theme's
 //   field       false: no field, only empty cells (a mask still covers with them)                             true
 //   transparent true: the page shows through where a mask leaves a cell open; set at creation                false
@@ -38,6 +38,9 @@
 // fades the same way, it never pops), then smoothed with its neighbours (a lone bright cell melts into the ones round
 // it); the glyph rises on a ramp that stops at #, as bright as it is heavy, in the field's colour.
 //
+// Out of view it asks for no frames, unless it has an onFrame or a sweep to finish; back in view it is where it would have
+// been, its glyphs that moment's own.
+//
 // What it costs: three pictures a step (obsidian and the ASCII backdrop, each into a picture of its own in carve's
 // context, and the glyphs from them), 30 steps a second; one GPU context, nothing copied between contexts; the first two
 // only at the points the cells read where the stone doesn't show (host.samples); in a sweep
@@ -49,7 +52,7 @@ import { obsidian } from './obsidian.js';
 import { ascii } from './ascii.js';
 import { PRINT_GLSL, RAMP, THEMES, engine, quad, target, texture } from './field.js';
 
-const { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, gpuResources, hosted } = engine;
+const { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, num, same, defaulted, hook, frameLoop, timeline, gpuResources, hosted } = engine;
 
 // The host its two parts draw in (obsidian and the ASCII backdrop, made with the option [engine.hosted]: host): no canvas
 // of their own, no frames, no lifecycle. Their programs are made with carve's (host.shaders(), after carve's own, in its
@@ -338,13 +341,14 @@ export function carve(canvas, options = {}) {
 
   // Its own clock runs at the pace `live` gives; it steps 30 times a second of the page's time; an outside clock is used
   // as it is. Paused, with no sweep, no onFrame and nothing changed or easing, nothing can come of a frame: no frames are
-  // asked for till a change or a new size. On a machine that can't keep up (field.js's slowMachine) it draws at half the
+  // asked for till a change or a new size; nor out of view, with no sweep and no onFrame. On a machine that can't keep up (field.js's slowMachine) it draws at half the
   // canvas px (the same cells on screen), then less often.
-  let frameAt = performance.now(), flowed = num(o.start, 0, DEFAULTS.start), stepped = flowed, steppedAt = -Infinity, last = flowed, dirty = true, whole = true, resting = false;
+  let stepped = num(o.start, 0, DEFAULTS.start), steppedAt = -Infinity, dirty = true, whole = true;
+  const line = timeline(stepped, stepped, () => o, () => settings(o.live).speed, eased, slow);
   const frames = frameLoop(canvas, (now) => {
     if (stopped) return false;
-    const gap = now - frameAt, dt = Math.min(250, gap);
-    frameAt = now;
+    woke();
+    const gap = line.frame(now), dt = Math.min(250, gap);
     if (slow.measure(gap, o)) dirty = whole = true;
     if (typeof o.onFrame === 'function') hook(o.onFrame, api, dt);
     if (stopped) return false;
@@ -363,17 +367,17 @@ export function carve(canvas, options = {}) {
       if (k >= 1) end(); else sweep.step(k);
     }
     if (eased.step(now)) dirty = true;
-    if (!o.paused) flowed += (dt / 1000) * settings(o.live).speed;
-    if (now - steppedAt >= 900 / FPS) { steppedAt = now; stepped = flowed; }
-    const outside = typeof o.clock === 'function' ? o.clock() : NaN;
-    const t = o.paused ? last : Number.isFinite(outside) ? outside : stepped;
-    if ((dirty || t !== last) && slow.may(now)) { last = t; dirty = false; render(t, whole); whole = false; slow.drawn(now, !!resources.gpu); }
-    if (stopped || sweep || dirty || eased.moving || !o.paused || typeof o.onFrame === 'function') return true;
-    resting = true;
-    return false;
-  }, () => { dirty = true; woke(); });
-  // Back from a rest: the time it rested in isn't a frame's, and nothing eased in it.
-  function woke() { if (!resting) return; resting = false; frameAt = performance.now(); eased.from(frameAt); slow.rested(); }
+    if (!o.paused) line.flowed += (dt / 1000) * settings(o.live).speed;
+    if (now - steppedAt >= 900 / FPS) { steppedAt = now; stepped = line.flowed; }
+    const given = line.outside(o), t = o.paused ? line.last : Number.isFinite(given) ? given : stepped;
+    if ((dirty || t !== line.last) && slow.may(now)) { line.last = t; dirty = false; render(t, whole); whole = false; slow.drawn(now, !!resources.gpu); }
+    const { away } = frames;
+    if (stopped || (!away && (sweep || dirty || eased.moving || !o.paused || typeof o.onFrame === 'function'))) return true;
+    return line.rest(away);
+  }, () => { dirty = true; woke(); }, () => !!(sweep || o.onFrame));
+  // A rest is over (or goes on, out of view). The field having moved on unseen, its glyphs start from the moment they
+  // come back at, not eased on from the last ones shown.
+  function woke() { if (line.over(frames.away)) { dirty = true; if (resources.gpu) resources.gpu.fresh = true; } }
   const wake = () => { woke(); frames.wake(); };
   resources.make();
   // The sweep under way ends (at its face; its step told it is all the way).
@@ -391,7 +395,7 @@ export function carve(canvas, options = {}) {
       const changed = Object.keys(rest).filter((k) => k in DEFAULTS && !same(o[k], before[k]));
       // A new start is the moment now: time says it at once (not the last frame's, which held paused may be long gone),
       // and held paused it is the one drawn.
-      if ('start' in rest) { flowed = stepped = last = num(o.start, 0, DEFAULTS.start); }
+      if ('start' in rest) { woke(); line.flowed = stepped = line.last = num(o.start, 0, DEFAULTS.start); }
       if (fresh && resources.gpu) resources.gpu.fresh = true;
       if (o.theme !== before.theme) { stone.set({ theme: o.theme }); forms.set({ theme: o.theme }); }
       if (o.font !== before.font || o.theme !== before.theme) { glyphs(); loadFont(); }
@@ -409,7 +413,7 @@ export function carve(canvas, options = {}) {
     /** How much shows, eased: 0 none, 1 all. */
     setDim(value) { const v = eased.dimTo(value); if (v !== null) o.dim = v; wake(); },
     /** Draw the moment t (seconds) now. */
-    frame(t) { if (!Number.isFinite(t)) return; resources.ready(); last = t; dirty = false; render(t, true); },
+    frame(t) { if (!Number.isFinite(t)) return; resources.ready(); line.last = t; dirty = false; render(t, true); },
     /**
      * Sweep from a point (x, y: CSS px in the canvas) to the stone or the glyphs: a promise kept when it is there.
      * duration (s) as SWEEP; live follows the wave to 0 (stone) or 1 (glyphs)
@@ -442,7 +446,7 @@ export function carve(canvas, options = {}) {
       return Math.max(0, (ease(k) * 1.32 - 0.04 + 0.03) * far);
     },
     /** The field's time now, in seconds (to hand to another page, as `start`). */
-    get time() { return last; },
+    get time() { return line.now; },
     get options() { return { ...o }; },
     /** Whether it draws with WebGL (false: the canvas shows the background). */
     get webgl() { return !!resources.gpu; },

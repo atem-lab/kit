@@ -10,6 +10,7 @@
 //                                     is lost, it draws agent.js's.
 //   molten(canvas, options)           a living one in a canvas sized by CSS, as agent() is: it turns, blinks, glances,
 //                                     flows faster as it thinks; set({ mood, world, ... }) changes it; stop() ends it.
+//                                     Out of view it rests.
 //
 // state (all optional; as drawAgent's, and):
 //   theme   'dark' | 'light' ('light': a black stone on paper, its shadow under it)                 'dark'
@@ -21,7 +22,7 @@
 //               sent every call
 import { PRINT_GLSL, STOPS_LINEAR, hexLin, program, quad, texture } from './field.js';
 import { colors as tokenColors } from './tokens.js';
-import { drawAgent } from './agent.js';
+import { drawAgent, whileSeen } from './agent.js';
 
 const FS = `
 precision highp float;
@@ -276,16 +277,16 @@ export function drawMolten(ctx, size, t, state = {}) {
 /**
  * A living molten agent in a canvas (sized by CSS). options: theme, world, fps (30).
  * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, world, look, fps }) changes it; moods ease in, and its
- * bands flow faster while it thinks or talks. A `world` canvas is read again every frame.
+ * bands flow faster while it thinks or talks. A `world` canvas is read again every frame. Out of view it asks for no
+ * frames, as agent().
  */
 export function molten(canvas, options = {}) {
   let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
   const ctx = canvas.getContext('2d');
   const eased = { think: 0, talk: 0 };
-  let raf = 0, last = -1, at = 0, flow = 40, spin = 0, stopped = false, frame = 0;
+  let last = -1, at = 0, flow = 40, spin = 0, frame = 0;
   const start = performance.now();
-  function tick() {
-    if (stopped) return;
+  const stop = whileSeen(canvas, () => {
     const fps = Number.isFinite(o.fps) ? Math.max(1, o.fps) : 30;
     const t = (performance.now() - start) / 1000, step = Math.floor(t * fps);
     if (step !== last) {
@@ -307,11 +308,9 @@ export function molten(canvas, options = {}) {
       drawMolten(ctx, size, t, { theme: o.theme, think: eased.think, talk: eased.talk, glad: o.mood === 'glad', look, flow, spin, world: o.world, worldStamp: o.world && 'stamp' in o.world ? undefined : o.world ? ++frame : undefined });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    raf = requestAnimationFrame(tick);
-  }
-  raf = requestAnimationFrame(tick);
+  });
   return {
     set(next) { for (const k in next || {}) if (next[k] !== undefined || k === 'world') o[k] = next[k]; },
-    stop() { stopped = true; cancelAnimationFrame(raf); },
+    stop,
   };
 }

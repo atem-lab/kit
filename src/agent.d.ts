@@ -22,6 +22,8 @@ export type AgentState = {
 };
 export function drawAgent(ctx: CanvasRenderingContext2D, size: number, t: number, state?: AgentState): void;
 export function resetAgentGlyphs(): void;
+/** The frames of a living one (agent, molten): draw() in each, none asked for while the canvas is out of view (it goes on 300 px before it comes in). Returns stop(). */
+export function whileSeen(canvas: HTMLCanvasElement, draw: () => void): () => void;
 export type AgentMood = 'idle' | 'thinking' | 'talking' | 'glad';
 export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number }): void; stop(): void };
 export function agent(canvas: HTMLCanvasElement, options?: { theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number; mood?: AgentMood }): Agent;
