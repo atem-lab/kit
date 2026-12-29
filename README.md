@@ -10,6 +10,7 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/carve.js` | **Carve** (`carve`): the field set in glyphs, made from the other two at once (obsidian's light, the ASCII forms); North Star's backdrop, and the sweep into it from the home page's obsidian. |
 | `src/pass.js` | **The pass** (`leave`, `arrive`, `reveal`): going from one page to the next as one movement, the field's time and the click handed on, the new page opening behind the sweep (a view transition between pages). |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
+| `src/errors.js` | **Errors** (`errors`): an app's own errors told to ATEM's server, bare of anything personal; one part for pages, servers and frameworks. |
 | `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Plus Jakarta Sans at 520, its letters spaced by hand: `ATEM_SPACING`, `ATEM_HTML` for name.css; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
 | `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
 | `src/name.css` | The name in HTML and CSS, with its blinking cursor: its size `--name-size` (the mono size m; ATEM 1.04 m), a product's name alone with `data-bare`, ATEM over the product's label without the bar with `data-stacked`, the label white with only the cursor in the product's colour with `data-plain`, the colour cursor (the favicon's picture, still) with `data-cursor="colour"`. |
@@ -23,8 +24,8 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 
 Plain ES modules and CSS with TypeScript declarations, no dependencies: they run as they are in a browser and in a
 bundler. The comments are for whoever reads `src/`; a page needn't download them, so `npm run build` makes each module
-small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 175 KB
-→ 72 KB for the ten). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
+small in `dist/min/src` (esbuild, then the shaders' comments and indents, which esbuild doesn't read as code: 181 KB
+→ 75 KB for the eleven). A release ships them as `min.zip`; atem-lab.com serves those. A bundler (North Star) imports
 `src/` and makes it small itself.
 
 ## The ASCII backdrop
@@ -231,6 +232,34 @@ A move not made by `leave()` (the back button, a typed address) is left to the p
 one (a type it gives its transitions is taken away for the sweep's); without view transitions between pages the page
 just loads, and still sweeps.
 
+## Errors
+
+`src/errors.js` tells ATEM's server when one of our apps breaks, with everything personal left out before it leaves:
+the kind of error (`TypeError`), where in our own code (`/app.js:3:7`, the five innermost places), the version, and the
+page if the app has declared it. Never the message, an address, a person or a number for one; nothing is stored in the
+browser. Errors of code that isn't ours (a browser extension's) aren't told. The same error is told once a minute at
+most, and 20 different ones. It draws nothing, needs no other module, and loads in Node too.
+
+```js
+import { errors } from '@atem-lab/kit/errors.js';
+const { watch, report, guard } = errors({ app: 'atem-lab.com', version: 'a1b2c3d', page: () => location.pathname });
+```
+
+- **A page**: `watch()` hears every error and rejected promise nobody caught; what it gives back ends it. To hear those
+  before the module has loaded, put `<script>` + `EARLY` + `</script>` first in the `<head>`.
+- **A server**: `export const handler = guard(work)` tells of what `work` throws and throws it on. Give it
+  `own: ['/var/task/']` (the folder our code lies in). In a long-running Node process,
+  `process.on('uncaughtExceptionMonitor', report)` hears the last one, though the process may end before it is told.
+- **A framework** that catches errors itself: hand it `report`. React: `createRoot(el, { onUncaughtError: report,
+  onCaughtError: report })`; Vue: `app.config.errorHandler = report`; Hono: `app.onError(async (e, c) => { await
+  report(e); … })`.
+- **Anything else** (no JavaScript, another language): `POST https://api.atem-lab.com/error/<app>` with the body
+  `{"v":1,"where":"server","kind":"ValueError","at":[{"file":"/jobs/sum.py","line":3,"col":0}],"version":"a1b2c3d","page":""}`.
+- **Another place to send to**: `to` is another server, `send: (report) => …` any other way.
+
+An app is known to the server once it stands in the backoffice's `server/apps.ts`; its privacy text says so first. A
+page with a Content-Security-Policy allows `https://api.atem-lab.com` in `connect-src`.
+
 ## The agent
 
 ```js
@@ -348,19 +377,19 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.20.0
+npm install github:atem-lab/kit#v0.21.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.20.0        # in the site's repo: fetches the tag into /kit/v0.20.0/
+scripts/kit.sh v0.21.0        # in the site's repo: fetches the tag into /kit/v0.21.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.20.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.21.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.20.0/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.21.0/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -371,13 +400,13 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise the version with `npm version 0.20.0 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
+2. Raise the version with `npm version 0.21.0 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
    neither commits nor tags), commit, and push `main`: `git push origin main`. CI checks it again; wait until it has
    passed.
-3. Then tag that commit and push the tag: `git tag v0.20.0 && git push origin v0.20.0`. CI checks the tag too, and makes
+3. Then tag that commit and push the tag: `git tag v0.21.0 && git push origin v0.21.0`. CI checks the tag too, and makes
    it a release with every product's icons (`icons.zip`) and the small modules (`min.zip`).
 4. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.20.0`, on atem-lab.com `scripts/kit.sh v0.20.0` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.21.0`, on atem-lab.com `scripts/kit.sh v0.21.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
@@ -412,6 +441,9 @@ software, which is slow, so it runs the two parts at the same time, on a machine
   and starting it compiles nothing; a sweep asked for at once waits for them; `frame(t)` draws at once; a shader that
   fails still leaves nothing on the GPU. (Elsewhere in the checks, on virtual time, programs are compiled one by one,
   as without the extension.)
+- **Errors**: every engine's stack gives the same places, our own code only; nothing of the message, even one that looks
+  like a place; a page's error is told once, an extension's never; one from before the module loaded is told; a loop
+  stays small, `guard()` throws on, a failing server harms nothing; the request has no cookie.
 - **Colours**: each one given is a stop, the default ribbon given as colours is the default, any CSS colour reads
   right (named, `rgb()`, `hsl()`, `oklch`, `lab`, `color()`), and what isn't a colour is passed over.
 - **Obsidian**: it draws in both themes and moves; its module needs `field.js` and nothing else; tinted, its highlights

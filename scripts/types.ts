@@ -11,6 +11,7 @@ import { molten, drawMolten, mirror, speech, type Mirror, type MoltenHandle } fr
 import { icon, word, wordWidth, og, faviconSvg, ATEM_HTML, ATEM_SPACING } from '@atem-lab/kit/mark.js';
 import { nameHTML, typeName, TYPING, type NameTyper } from '@atem-lab/kit/name.js';
 import { colors, products, blink, blinkOn, ease, type ProductKey } from '@atem-lab/kit/tokens.js';
+import { EARLY, errors, strip, type Errors, type Report } from '@atem-lab/kit/errors.js';
 
 declare const canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, link: HTMLAnchorElement, t: number;
 
@@ -89,3 +90,15 @@ const shown: boolean = blinkOn(t % blink.period), spaced: number = ATEM_SPACING[
 word(ctx, { m: 40 });
 // @ts-expect-error no such product
 icon(ctx, 32, { product: 'north-star' });
+
+// Errors: a page, a server's function, a way of its own to hand them over.
+const mine: Errors = errors({ app: 'atem-lab.com', version: '1', page: () => location.pathname });
+const unwatch: () => void = mine.watch(); unwatch();
+const kept: Report[] = [];
+const guarded: (n: number) => Promise<string> = errors({ app: 'x', where: 'server', own: ['/var/task/'], send: (r) => kept.push(r) }).guard((n: number) => String(n));
+mine.report('anything').then(() => guarded(1));
+const line: number | undefined = strip(new Error(EARLY), ['/']).at[0]?.line;
+// @ts-expect-error an app has a name
+errors({ version: '1' });
+// @ts-expect-error a browser or a server
+errors({ app: 'x', where: 'phone' });
