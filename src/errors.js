@@ -66,7 +66,9 @@ export function errors({ app, version = '', to = 'https://api.atem-lab.com/error
     report,
     guard: (fn) => async function (...args) { try { return await fn.apply(this, args); } catch (e) { await report(e); throw e; } },
     watch(target = window) {
-      const hear = (e) => { tell(e.type === 'unhandledrejection' ? e.reason : e.error, e); };
+      // The browser's own notice that a size changed again while it was being told of: nothing broke, and no error comes with it.
+      const notice = (e) => e.type === 'error' && !e.error && /^ResizeObserver loop/.test(e.message);
+      const hear = (e) => { if (!notice(e)) tell(e.type === 'unhandledrejection' ? e.reason : e.error, e); };
       const early = target.atemErrors;
       const both = (what, f) => { for (const t of ['error', 'unhandledrejection']) target[what](t, f); };
       both('addEventListener', hear);

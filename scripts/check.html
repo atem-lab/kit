@@ -1887,6 +1887,7 @@ await check('tokens: tokens.css and tokens.js say the same', async () => {
     let real; try { null.x; } catch (e) { real = e; }
     const say = (type, more) => target.dispatchEvent(Object.assign(new Event(type), more));
     say('error', { error: real }); say('error', { error: real }); say('unhandledrejection', { reason: fake('x@moz-extension://a/b.js:1:1') }); say('unhandledrejection', { reason: 'mara@example.com' });
+    say('error', { error: null, message: 'ResizeObserver loop completed with undelivered notifications.', filename: location.href, lineno: 0, colno: 0 }); // nothing broke
     say('error', { error: null, filename: location.origin + '/old.js', lineno: 5, colno: 6 });
     stop(); say('error', { error: fake(`x@${location.origin}/late.js:1:1`) });
     await new Promise((r) => setTimeout(r, 0));
