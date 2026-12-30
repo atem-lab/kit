@@ -4,8 +4,8 @@
 <script type="module">
 import * as mark from '../src/mark.js';
 try {
-// Without a canvas filter the colour cursor's waves would quietly come out unblurred: no icons rather than wrong ones.
-if (!('filter' in CanvasRenderingContext2D.prototype)) throw new Error('no canvas filter: the colour cursors would be unblurred');
+// Without a canvas filter the cursor's waves would quietly come out unblurred: no icons rather than wrong ones.
+if (!('filter' in CanvasRenderingContext2D.prototype)) throw new Error('no canvas filter: the cursors would be unblurred');
 await Promise.all(['520 20px "Plus Jakarta Sans"', '400 20px "JetBrains Mono"', '500 20px "Geist Mono"', '400 20px "Major Mono Display"'].map((f) => document.fonts.load(f)));
 const out = {};
 const png = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c.toDataURL('image/png').split(',')[1]; };
@@ -14,22 +14,22 @@ for (const p of Object.keys(mark.products)) {
   for (const s of [16, 32, 48]) out[`${dir}favicon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p }));
   out[`${dir}favicon.svg`] = btoa(mark.faviconSvg(p));
   // The touch and app icons: the favicon's cursor on the black square iOS and Android need.
-  out[`${dir}apple-touch-icon.png`] = png(180, 180, (ctx) => mark.icon(ctx, 180, { product: p, variant: 'fav', mode: 'bleed' }));
-  for (const s of [192, 512]) out[`${dir}icon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p, variant: 'fav', mode: 'bleed' }));
+  out[`${dir}apple-touch-icon.png`] = png(180, 180, (ctx) => mark.icon(ctx, 180, { product: p, mode: 'bleed' }));
+  for (const s of [192, 512]) out[`${dir}icon-${s}.png`] = png(s, s, (ctx) => mark.icon(ctx, s, { product: p, mode: 'bleed' }));
   // Maskable is the same picture on purpose: the black reaches every edge, and the cursor (34.5–65.5 × 19–81 of 100)
   // lies inside the safe circle (radius 40 round the middle; its corners are 34.7 away), however Android crops it.
-  out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, variant: 'fav', mode: 'bleed' }));
-  // The logo as a file: the name and the colour cursor on nothing, cut to its edges (the cursor is 512 px tall).
+  out[`${dir}icon-maskable-512.png`] = png(512, 512, (ctx) => mark.icon(ctx, 512, { product: p, mode: 'bleed' }));
+  // The logo as a file: the name and its cursor on nothing, cut to its edges (the cursor is 512 px tall).
   // White letters for a dark ground, dark ones (-light) for a light ground.
   const m = 512 / 1.04, probe = document.createElement('canvas').getContext('2d');
   const w = Math.ceil(mark.wordWidth(probe, { m, product: p }));
-  for (const light of [false, true]) out[`${dir}logo${light ? '-light' : ''}.png`] = png(w, 512, (ctx) => mark.word(ctx, { m, base: 0.86 * m, product: p, variant: 'colour', light }));
+  for (const light of [false, true]) out[`${dir}logo${light ? '-light' : ''}.png`] = png(w, 512, (ctx) => mark.word(ctx, { m, base: 0.9 * m, product: p, light }));
   // The same logo on a ground, ready to drop anywhere: black or white, the same margin on every side of the ink
   // (a quarter of the ink's height), so it sits in the middle whatever empty room the drawing box has.
   for (const light of [false, true]) {
     const c = document.createElement('canvas'); c.width = w; c.height = 512;
     const cx = c.getContext('2d');
-    mark.word(cx, { m, base: 0.86 * m, product: p, variant: 'colour', light });
+    mark.word(cx, { m, base: 0.9 * m, product: p, light });
     const a = cx.getImageData(0, 0, w, 512).data;
     let x0 = w, y0 = 512, x1 = 0, y1 = 0;
     for (let y = 0; y < 512; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 8) {

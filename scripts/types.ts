@@ -80,12 +80,14 @@ drawMolten(ctx, 620, t, { look: null });
 
 // The mark, the name, the tokens.
 const product: ProductKey = 'ns';
-icon(ctx, 32); icon(ctx, 180, { product, variant: 'fav', mode: 'bleed' }); og(ctx, 1200, 630, product);
-const wide: number = word(ctx, { m: 40, base: 34, product, bare: true, variant: 'colour' }) - wordWidth(ctx, { m: 40, product });
-const typer: NameTyper = typeName(link, { reduced: false, type: TYPING.type });
-const typed: Promise<void> = typer.to(null);
+icon(ctx, 32); icon(ctx, 180, { product, mode: 'bleed' }); og(ctx, 1200, 630, product);
+const wide: number = word(ctx, { m: 40, base: 34, product, bare: true }) - wordWidth(ctx, { m: 40, product });
+const typer: NameTyper = typeName(link, { reduced: false, type: TYPING.type, settle: TYPING.settle });
+const typed: Promise<void> = typer.to(null), said: Promise<void> = typer.say('Hello');
 const text: string[] = [HEAD, ATEM_HTML, faviconSvg(product), nameHTML(product, { bare: true }), colors.cyan, ease.out, products.orrery.ink];
 const shown: boolean = blinkOn(t % blink.period), spaced: number = ATEM_SPACING[0];
+// @ts-expect-error one cursor: no variants
+word(ctx, { m: 40, base: 34, variant: 'solid' });
 // @ts-expect-error a name needs its baseline
 word(ctx, { m: 40 });
 // @ts-expect-error no such product

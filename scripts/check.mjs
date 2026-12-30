@@ -19,9 +19,11 @@ if (args.length > 1 || (args.length && !PARTS.includes(args[0]))) {
 }
 const source = args[0] !== 'small', small = args[0] !== 'source';
 
-const { results, shots, exports } = source ? await runPage('scripts/check.html', { budget: 60000 }) : { results: {}, shots: {}, exports: {} };
+// Virtual time, which costs none: the checks use about 61 s of it, and a page that hangs still ends.
+const BUDGET_MS = 90000;
+const { results, shots, exports } = source ? await runPage('scripts/check.html', { budget: BUDGET_MS }) : { results: {}, shots: {}, exports: {} };
 if (small && !existsSync(join(root, 'dist/min/src'))) results['the small files are built'] = 'dist/min/src is missing: run npm run build';
-else if (small) for (const [k, v] of Object.entries((await runPage('dist/min/scripts/check.html', { budget: 60000 })).results)) results[`min: ${k}`] = v;
+else if (small) for (const [k, v] of Object.entries((await runPage('dist/min/scripts/check.html', { budget: BUDGET_MS })).results)) results[`min: ${k}`] = v;
 
 // The .d.ts files declare what the modules export (values only: consts, functions, re-exports).
 for (const [m, names] of Object.entries(exports)) {
@@ -40,9 +42,10 @@ for (const [m, names] of Object.entries(exports)) {
 // Out of view: field + 0.95 KB (where the canvas is, and a backdrop's time through its rests), agent + 0.3 KB (the same for a
 // living one's frames, which molten shares).
 // The backoffice's mark (its own wave, a label in ATEM's face, no blinking cursor): mark + 0.35 KB, tokens + 0.15 KB.
+// The name's cursor writes and takes its colour as a drop in water: name + 0.4 KB, and drop.js, its own module.
 const BUDGET = {
   'dist/min/src/field.js': 18000, 'dist/min/src/obsidian.js': 9100, 'dist/min/src/ascii.js': 8000, 'dist/min/src/carve.js': 12900,
-  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5800, 'dist/min/src/name.js': 1200, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4200,
+  'dist/min/src/molten.js': 10200, 'dist/min/src/mark.js': 5800, 'dist/min/src/name.js': 1600, 'dist/min/src/drop.js': 4600, 'dist/min/src/pass.js': 3600, 'dist/min/src/agent.js': 4200,
   'dist/min/src/tokens.js': 900, 'dist/min/src/errors.js': 2500,
 };
 const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files

@@ -11,10 +11,11 @@ ATEM's shared pieces, one source for atem-lab.com and every app.
 | `src/pass.js` | **The pass** (`leave`, `arrive`, `reveal`): going from one page to the next as one movement, the field's time and the click handed on, the new page opening behind the sweep (a view transition between pages). |
 | `src/agent.js` | **The agent**: a turning sphere of ASCII dots with two eyes. `drawAgent` draws one frame from a state; `agent` lives by itself. Dark or light. |
 | `src/errors.js` | **Errors** (`errors`): an app's own errors told to ATEM's server, bare of anything personal; one part for pages, servers and frameworks. |
-| `src/mark.js` | **The mark**: the cursor icon (solid, or the colour cursor as a touch icon), the name (`ATEM▮` in Plus Jakarta Sans at 520, its letters spaced by hand: `ATEM_SPACING`, `ATEM_HTML` for name.css; for a product `ATEM | North Star▮`, the label in its own face), the link preview, the favicon SVG. |
-| `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
-| `src/name.css` | The name in HTML and CSS, with its blinking cursor: its size `--name-size` (the mono size m; ATEM 1.04 m), a product's name alone with `data-bare`, ATEM over the product's label without the bar with `data-stacked`, the label white with only the cursor in the product's colour with `data-plain`, the colour cursor (the favicon's picture, still) with `data-cursor="colour"`. |
-| `src/name.js` | The name's inside written once for every page (`nameHTML(product, { bare })`), and its cursor typing a product after ATEM and taking it back (`typeName(el).to('ns' \| null)`, a letter every 70 ms, back every 35, at once under reduced motion). |
+| `src/mark.js` | **The mark**: the cursor in the product's colours (the favicon, the touch and app icons, the favicon SVG), the name (`ATEM▮` in Plus Jakarta Sans at 520, its letters spaced by hand: `ATEM_SPACING`, `ATEM_HTML` for name.css; for a product `ATEM | North Star▮`, the label in its own face, or that alone), the link preview. |
+| `src/tokens.js` · `src/tokens.css` | Colours (the home page's paper and sheet too), the easing, the products (name, label, slug, colour, shades), the writing cursor's blink (in JS; `name.css` has it in CSS); the font stacks in CSS (`--atem-mono`, `--atem-sans`, `--atem-display`). |
+| `src/name.css` | The name in HTML and CSS: its size `--name-size` (the mono size m; ATEM 1.04 m), whose it is (`data-of`), a product's name alone with `data-bare`; the cursor's pictures, and its ink and blink while it writes. |
+| `src/name.js` | The name's inside written once for every page (`nameHTML(product, { bare })`), and its cursor writing: a product after ATEM, ATEM alone, or any words (`typeName(el).to('ns' \| null)`, `.say('Hello')`). |
+| `src/drop.js` | How the writing cursor takes its colour: a drop spreading in water (`drop`, called by `typeName`; WebGL, or a plain soft drop without). |
 | `src/fonts.css` · `fonts/` | JetBrains Mono, Inter, Geist Mono, Major Mono Display, Plus Jakarta Sans (the name: one variable file, weight 200–800, and one for Latin Extended), Mona Sans (the home page's face: one variable file with width 75–125 % and weight 200–900, and one for Latin Extended). The name and labels wait for their face; text shows at once in `'Inter Fallback'` (Arial, and Arial Bold from 600, with Inter's width and lines), so at regular and bold weights no line moves when Inter arrives (a light or very heavy one may by a word). |
 | `scripts/icons.mjs` | `npm run icons [out]`: every product's favicons, touch and app icons, logo files (`logo.png`, `logo-light.png`: the name with the colour cursor, on nothing; `logo-on-black.png`, `logo-on-white.png`: the same on a ground, a quarter of its height round it) and link preview (none for the backoffice), drawn by `mark.js`. |
 | `scripts/build.mjs` | `npm run build`: each module made small for pages to download, in `dist/min/src` (below). |
@@ -309,10 +310,20 @@ yet, so a mirror of it keeps its last copy.
 
 ## The mark
 
-A terminal block cursor, one cell: 1 wide, 2 tall. Every product has two (the backoffice only the second):
+A terminal block cursor, one cell: 1 wide, 2 tall, filled with the product's colours: all of the field's for ATEM, shades
+of blue for North Star, of red for Orrery, and for the backoffice, ATEM's own tool, black and white with obsidian's ice
+blue and copper at the light's edges. There is one per product and one picture of it, the favicon's, wherever it is: a
+tab, an icon, a file, a link preview, after the name. Its foot is never so dark that it sinks into a black ground.
 
-- **solid**: the cursor in the product's colour, blinking (on 55 % of 1.1 s). ATEM white `#ffffff`, North Star cyan `#2de2e6`, Orrery red `#e8264f`.
-- **colour**: the cursor filled with the product's colours, **never moving**: all of the field's colours for ATEM, shades of blue for North Star, shades of red for Orrery, and for the backoffice, ATEM's own tool, black and white with obsidian's ice blue and copper at the light's edges. It is the favicon's picture (below) wherever it is, so a file, a link preview, an icon and a tab show the same cursor. The one cursor that moves is the solid one, which blinks. The backoffice has no solid one (`still: true` in `tokens.js`): asked for it, `mark.js` and `name.css` draw the colour one.
+A mark is one of three:
+
+- **long**, `ATEM | North Star▮`: outside the product (the site, a door, a sign-in form, files). ATEM's own is `ATEM▮`.
+- **short**, `North Star▮` (`bare`): inside the product, where ATEM is said already.
+- **the cursor alone**: icons.
+
+Each label keeps its product's face (JetBrains Mono, Major Mono Display, Plus Jakarta Sans) and is written in the name's
+ink, white or dark; only Orrery's is in its red. The cursor is one size in every name and stands on the letters' line,
+fitted to each face's last letter (`SEAT` in `mark.js`, `--gap` and `--drop` in `name.css`).
 
 ```js
 import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (North Star), 'orrery', 'backoffice'
@@ -320,31 +331,44 @@ import * as mark from '@atem-lab/kit/mark.js';      // products: 'atem', 'ns' (N
 // The name needs its faces first (fonts.css): Plus Jakarta Sans; JetBrains Mono for North Star, Major Mono Display for Orrery.
 await Promise.all(['520 20px "Plus Jakarta Sans"', '400 20px "JetBrains Mono"'].map((f) => document.fonts.load(f)));
 
-mark.icon(ctx, 32, { product: 'ns' });               // a favicon on a 32 × 32 canvas: the colour cursor alone
-mark.icon(ctx, 180, { product: 'ns', variant: 'fav', mode: 'bleed' });   // a touch icon: that cursor on a black square
+mark.icon(ctx, 32, { product: 'ns' });               // a favicon on a 32 × 32 canvas: the cursor alone
+mark.icon(ctx, 180, { product: 'ns', mode: 'bleed' });   // a touch icon: that cursor on a black square
 link.href = 'data:image/svg+xml,' + encodeURIComponent(mark.faviconSvg('ns'));   // the favicon as SVG
 
-// A logo on a canvas that holds it exactly: the name, then the favicon's cursor.
-const m = 48;                                        // the mono size in px; the cursor stands on the baseline, about 0.43 m × 0.86 m
+// A logo on a canvas that holds it exactly: the name, then its cursor.
+const m = 48;                                        // the mono size in px; the cursor is about 0.45 m × 0.89 m
 canvas.width = Math.ceil(mark.wordWidth(ctx, { m, product: 'ns' }));
 canvas.height = Math.ceil(1.04 * m);
-mark.word(ctx, { m, base: 0.86 * m, product: 'ns', variant: 'colour' });   // light: true for dark letters
+mark.word(ctx, { m, base: 0.9 * m, product: 'ns' });   // light: true for dark letters; bare: true for the short one
 
 await document.fonts.load('500 20px "Geist Mono"');  // the link preview's address
 mark.og(ctx, 1200, 630, 'ns');                       // the link preview, on a 1200 × 630 canvas
-
-// On a page: the solid cursor blinks (the colour one, drawn once, stays as it is).
-function frame(t) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);  // word() draws over what is there
-  mark.word(ctx, { m, base: 0.86 * m, product: 'ns', on: mark.blinkOn(t) });
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
 ```
 
-A page with many marks redraws a solid one only when `blinkOn(t)` turns, a colour one once (`demo.html` does).
+On a page the name is HTML (`name.css`), and its cursor can write:
 
-The favicon is the colour cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `variant: 'fav'` with `mode: 'bleed'`.
+```js
+import { nameHTML, typeName } from '@atem-lab/kit/name.js';
+
+a.className = 'name';                                // <a class="name" aria-label="ATEM">
+a.innerHTML = nameHTML('atem');                      // or a.dataset.of = 'ns' with nameHTML('ns')
+const typer = typeName(a);
+await typer.to('ns');                                // ATEM | North Star▮
+await typer.say('Hello');                            // any words, in ATEM's face, with ATEM's cursor
+await typer.to(null);                                // ATEM▮
+```
+
+At rest the cursor never moves. Asked for something, it turns to ink (white, or dark on a light ground) and blinks as a
+terminal's does (900 ms), holds still while letters come (75 ms each) or go (40 ms), blinks once more (a second), and then
+the product's colour spreads through it as a drop does in water (1.7 s); back to ATEM the same. The times are options
+(`TYPING`). Asked for something else on the way, it takes back only what doesn't belong and goes there, without waiting for
+the colour; every call's promise resolves once the cursor is at rest where it was last sent. `stop()` ends it where it is.
+Under prefers-reduced-motion, or with `reduced: true`, it is there at once. The colour is drawn on a small canvas
+(`drop.js`) that is in the page only while it moves: at rest the cursor is CSS. All names share one WebGL context, made
+the first time one writes; without WebGL, or once the browser has taken the context, the drop spreads round and soft on a
+2D canvas, and the writing is the same.
+
+The favicon is the cursor alone, with nothing under it: the whole height of its 16-px grid (8 × 16 at x 4, y 0), so a tab's own colour is its ground and the edges stay sharp at 16, 32 and 48 px. A frame of the field turns to mud that small, so each product's is drawn by hand from the same colours and holds still: ATEM's a field of all of them, a product's one wave in its own shades (`favParts` in `mark.js`; `faviconSvg` is the same picture). The touch and app icons are that same cursor, 62 % of the height, on a black square (iOS and Android need an opaque one; a see-through file is painted black by iOS anyway): `mode: 'bleed'`.
 
 ## Banners
 
@@ -364,8 +388,8 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 
 ## Rules
 
-- One colour per product, the one in `tokens.js`.
-- Only the solid cursor moves: it blinks. The colour cursor holds still: it is the favicon's picture.
+- One cursor per product, in its colours. At rest it holds still; it moves only to write.
+- A name is written in the page's ink; only Orrery's label has a colour of its own (`tone` in `tokens.js`).
 - Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
 - The backdrops and agents move by default and don't read the system's reduced-motion setting: an app whose own setting
@@ -487,14 +511,18 @@ software, which is slow, so it runs the two parts at the same time, on a machine
   same stone and world as before, on the same one context. The glyph agent stands at the angle asked for, however late.
   Lost while it builds or draws, nothing is reported; a shader that doesn't compile is reported once, and the glyph
   agent drawn from then on.
-- **The mark**: the products are `atem`, `ns`, `orrery` and `backoffice`, and `name.css` gives each its colour and face by that key
-  (the backoffice the colour cursor, never blinking); stacked, ATEM stands over the label without the bar;
-  the blink says the same in `tokens.js` and `name.css` (on 55 % of 1.1 s), and `tokens.css` the same colours and
-  easing as `tokens.js`. Every product's favicon is
-  right to the pixel, edge to edge, in its own colours, and its SVG the same picture. Each colour cursor is in its own
-  shades (blues, reds, many colours for ATEM), is the favicon's picture (in an icon and after the name) and never
-  moves. Bleed icons are sharp at 180 and 192 px; a touch icon is the favicon's
-  cursor on black and nothing else. Measuring the name leaves the canvas's font as it was.
+- **The mark**: the products are `atem`, `ns`, `orrery` and `backoffice`, and `name.css` gives each its face, ink and still
+  cursor by that key; `tokens.css` says the same colours and easing as `tokens.js`. Every product's favicon is right to
+  the pixel, edge to edge, in its own colours, and its SVG the same picture. The cursor is that picture in an icon, after
+  the name and in `name.css`, in its product's shades (blues, reds, many colours for ATEM). A touch icon is it on black
+  and nothing else, its edges sharp at 180 and 192 px. Measuring the name leaves the canvas's font as it was.
+- **The name**: `name.css` and `mark.js` set it alike: each letter's place, the width whole, bare and half typed, one
+  cursor size, its foot on the letters' line, the bar as tall as the capitals; a box 1.04 m tall holds the whole cursor.
+- **The writing**: ink and a blink (on 55 % of 0.8 s, the same in `tokens.js` and `name.css`), still while letters come and
+  go, a blink, then the colour; sent elsewhere on the way it keeps one promise and takes back no more than it must;
+  `stop()` stops it; reduced, it is there at once. The colour's canvas is in the cursor's place, goes from ink to colour
+  and leaves nothing behind, on one context for the page, none before a name writes; with the context lost, before or on
+  the way, or no WebGL at all, the colour still spreads.
 - **The demo**: `demo.html` loads without an error and draws every product's marks.
 
 The pictures go to `dist/check/`, cleared each time `src/` is checked (CI keeps them as an artifact, `pictures`).

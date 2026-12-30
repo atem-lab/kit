@@ -28,7 +28,8 @@ So a tag is what production sites take. Never tag, push or release unless asked.
 ## What changes together
 
 - `src/tokens.js` ↔ `src/tokens.css`; `blink` in `tokens.js` ↔ `name-blink` in `src/name.css`.
-- `src/mark.js` ↔ `src/name.css`: ATEM's letter spacing, and the colour cursor (`faviconSvg`'s pictures, inlined there).
+- `src/mark.js` ↔ `src/name.css`: ATEM's letter spacing, the cursor's seat after each face (`SEAT`; `--gap`, `--drop`), and its
+  pictures (`faviconSvg`'s, inlined there).
 - Each `src/*.js` ↔ its `.d.ts`.
 - `package.json` ↔ `package-lock.json`: the same version (README "Changing it" has the command that raises both).
 - `STYLE` and `HEAD` in `src/pass.js` ↔ its opening comment, README "The pass", and the consumers' pages, which hold

@@ -84,7 +84,7 @@ for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototy
 const check = async (name, fn) => { document.getElementById('out').textContent = 'pending at ' + name; try { const r = await fn(); results[name] = r === undefined ? true : r; } catch (e) { results[name] = String(e && e.stack || e); } };
 
 // Every module loads, and says what it exports.
-for (const m of ['field', 'ascii', 'mark', 'name', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass', 'errors']) {
+for (const m of ['field', 'ascii', 'mark', 'name', 'drop', 'tokens', 'agent', 'molten', 'obsidian', 'carve', 'pass', 'errors']) {
   await check(`loads ${m}.js`, async () => { exports[m] = Object.keys(await import(`../src/${m}.js`)).sort(); });
 }
 const { ascii, THEMES } = await import('../src/ascii.js');
@@ -510,9 +510,9 @@ for (const [product, hues] of [['atem', null], ['ns', (h) => h >= 170 && h <= 23
     return sum / p.length < 2 && worst < 40 ? true : `favicon.svg is not the canvas's picture: mean ${(sum / p.length).toFixed(2)}, worst ${worst}`;
   });
 }
-// The colour cursor is filled, and never moves: the same picture however much time goes by.
+// The cursor is filled, and a drawing of it never moves: the same picture however much time goes by.
 await check('colour cursor fills and never moves', async () => {
-  const draw = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { variant: 'fav', mode: 'bleed' }); return cv; };
+  const draw = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 100; mark.icon(cv.getContext('2d'), 100, { mode: 'bleed' }); return cv; };
   const a = draw(); await sleep(400); const b = draw();
   const mid = [...a.getContext('2d').getImageData(50, 50, 1, 1).data];
   if (mid[0] + mid[1] + mid[2] < 60) return `the middle of the cursor is ${mid}`;
@@ -530,10 +530,12 @@ for (const product of Object.keys(mark.products)) {
       for (let i = 0; i < p.length; i++) sum += Math.abs(p[i] - q[i]);
       return sum / p.length < 2 ? '' : `${name}: mean ${(sum / p.length).toFixed(2)} off the favicon`;
     };
-    const ic = canvas(200, 200); mark.icon(ic, 200, { product, variant: 'fav', mode: 'bleed' });
+    const ic = canvas(200, 200); mark.icon(ic, 200, { product, mode: 'bleed' });
     // A cursor 26 × 52 px: 0.43 × 0.86 of ATEM's size (1.04 m in every name), standing on the baseline, 56.
     const alone = product === 'atem', m = 52 / (0.86 * 1.04), wd = canvas(900, 80), cx = mark.wordWidth(wd, { m, product }) - 26, x = Math.ceil(cx) - cx;
-    mark.word(wd, { m, x, base: alone ? 56 - 0.18 * m : 56, product, variant: 'colour' });
+    // (56 less what each face's cursor stands under it).
+    const down = { atem: 0, ns: 0.02, orrery: 0.026, backoffice: 0.016 }[product] * m;
+    mark.word(wd, { m, x, base: (alone ? 56 - 0.14 * m : 56) - down, product });
     return differs(ic, 69, 38, 62, 124, 'icon') || differs(wd, Math.ceil(cx), 4, 26, 52, 'name') || true;
   });
 }
@@ -542,7 +544,7 @@ for (const product of Object.keys(mark.products)) {
 for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h) => h >= 330 || h <= 12]]) {
   await check(`colour cursor in its shades, ${product}`, () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-    mark.icon(cv.getContext('2d'), 100, { product, variant: 'fav', mode: 'bleed' });
+    mark.icon(cv.getContext('2d'), 100, { product, mode: 'bleed' });
     const d = cv.getContext('2d').getImageData(42, 31, 16, 38).data;
     shots[`colour-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
     for (let i = 0; i < d.length; i += 4) {
@@ -554,27 +556,17 @@ for (const [product, ok] of [['ns', (h) => h >= 170 && h <= 235], ['orrery', (h)
 }
 await check('colour cursor: ATEM\'s has many colours', () => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 100;
-  mark.icon(cv.getContext('2d'), 100, { variant: 'fav', mode: 'bleed' });
+  mark.icon(cv.getContext('2d'), 100, { mode: 'bleed' });
   const d = cv.getContext('2d').getImageData(40, 29, 20, 42).data, bins = new Set();
   for (let i = 0; i < d.length; i += 4) { const h = hue(d[i], d[i + 1], d[i + 2]); if (h >= 0) bins.add(Math.floor(h / 30)); }
   return bins.size >= 3 ? true : `only ${bins.size} hues`;
-});
-// A bleed icon's cursor lies on whole pixels at sizes that don't divide 100.
-await check('icons: the cursor\'s edges are sharp at 180 and 192', () => {
-  for (const px of [180, 192]) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = px;
-    mark.icon(cv.getContext('2d'), px, { mode: 'bleed' });
-    const d = cv.getContext('2d').getImageData(0, 0, px, px).data;
-    for (let i = 0; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) return `${px}: a grey pixel ${d[i]} at ${(i / 4) % px}, ${Math.floor(i / 4 / px)}`;
-  }
-  return true;
 });
 // A touch or app icon: the favicon's picture as the cursor (62 % tall), black everywhere else, its edges on whole pixels.
 for (const product of Object.keys(mark.products)) {
   await check(`touch icon is the favicon's cursor on black, ${product}`, () => {
     for (const px of [180, 192]) {
       const cv = document.createElement('canvas'); cv.width = cv.height = px;
-      mark.icon(cv.getContext('2d'), px, { product, variant: 'fav', mode: 'bleed' });
+      mark.icon(cv.getContext('2d'), px, { product, mode: 'bleed' });
       if (px === 180) shots[`touch-${product}.png`] = cv.toDataURL('image/png').split(',')[1];
       const k = px / 100, x0 = Math.round(34.5 * k), y0 = Math.round(19 * k), x1 = Math.round(65.5 * k), y1 = Math.round(81 * k);
       const d = cv.getContext('2d').getImageData(0, 0, px, px).data, hues = new Set();
@@ -597,27 +589,32 @@ await check('mark: measuring the name leaves the context as it was', () => {
   return ctx.font === '13px serif' && w > 0 ? true : `font ${ctx.font}, width ${w}`;
 });
 
+// A name of nameHTML's in the page, its faces loaded: name(product, { bare, m }).
+const names = async () => {
+  await Promise.all(['520 40px "Plus Jakarta Sans"', '400 40px "JetBrains Mono"', '400 40px "Major Mono Display"'].map((f) => document.fonts.load(f)));
+  const { nameHTML, typeName } = await import('../src/name.js');
+  return { typeName, name: (p, { bare = false, m = 40 } = {}) => {
+    const a = document.createElement('span'); a.className = 'name'; a.style.cssText = `position:absolute;left:0;top:0;--name-size:${m}px`;
+    if (p !== 'atem') a.dataset.of = p; if (bare) a.dataset.bare = '';
+    a.innerHTML = nameHTML(p, { bare }); document.body.append(a); return a;
+  } };
+};
 // The products' keys, and the name in HTML (name.css, here without tokens.css, as a page may load it): every product
 // with a label has its rule under its key, so its label and cursor are in the product's own colour and face.
 await check('products: atem, ns, orrery, backoffice, and name.css knows each by its key', async () => {
   const keys = Object.keys(mark.products).join(', ');
   if (keys !== 'atem, ns, orrery, backoffice') return `the products are ${keys}`;
-  await document.fonts.load('400 20px "Major Mono Display"');
-  const css = (c) => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; };
-  const out = [];
+  const out = [], { name } = await names();
   for (const [key, P] of Object.entries(mark.products)) {
-    const a = document.createElement('a'); a.className = 'name';
-    if (P.label) a.dataset.of = key;
-    a.innerHTML = '<span class="lab">ATEM</span><span class="slash"></span>' + (P.label ? '<span class="of"></span>' : '');
-    if (P.label) a.lastChild.textContent = P.label;
-    document.body.append(a);
-    const cursor = getComputedStyle(a, '::after').backgroundColor, of = P.label && getComputedStyle(a.lastChild);
-    const after = getComputedStyle(a, '::after');
-    if (P.still && (after.animationName !== 'none' || !after.backgroundImage.startsWith('url('))) out.push(`${key}: its cursor should be the colour one, still, and is ${after.backgroundImage.slice(0, 30)}, animation ${after.animationName}`);
-    if (!P.still && cursor !== css(P.ink)) out.push(`${key}: the cursor is ${cursor}, not ${P.ink}`);
-    if (of && of.color !== css(P.ink)) out.push(`${key}: the label is ${of.color}, not ${P.ink}`);
-    const face = { major: 'Major Mono Display', mono: 'JetBrains Mono', lab: 'Plus Jakarta Sans' }[P.face];
-    if (of && !of.fontFamily.replace(/["']/g, '').startsWith(face)) out.push(`${key}: the label is in ${of.fontFamily}, not ${face}`);
+    const a = name(key), after = getComputedStyle(a, '::after'), ink = getComputedStyle(a).color;
+    if (after.animationName !== 'none' || !after.backgroundImage.startsWith('url(')) out.push(`${key}: at rest its cursor should be its picture, still, and is ${after.backgroundImage.slice(0, 30)}, animation ${after.animationName}`);
+    if (P.label) {
+      const of = getComputedStyle(a.querySelector('.of')), face = { major: 'Major Mono Display', mono: 'JetBrains Mono', lab: 'Plus Jakarta Sans' }[P.face];
+      // The label is written in the name's ink; only Orrery's is in its red.
+      const want = key === 'orrery' ? 'rgb(232, 38, 79)' : ink;
+      if (of.color !== want) out.push(`${key}: the label is ${of.color}, not ${want}`);
+      if (!of.fontFamily.replace(/["']/g, '').startsWith(face)) out.push(`${key}: the label is in ${of.fontFamily}, not ${face}`);
+    }
     a.remove();
   }
   return out.length ? out.join('; ') : true;
@@ -682,61 +679,128 @@ await check('name: one cursor size, bare and typed names alike in HTML and on a 
   if (Math.abs(parseFloat([...sizes][0]) - 0.4472 * m) > 0.05) out.push(`the cursor is ${[...sizes][0]}, not ${(0.4472 * m).toFixed(2)} wide at --name-size ${m}px`);
   return out.length ? out.join('; ') : true;
 });
-// name.css's colour cursor is faviconSvg's picture for each product, and data-plain leaves only the cursor coloured.
-await check('name: data-cursor=colour is the favicon, data-plain the label in ink', async () => {
+// name.css's cursor is faviconSvg's picture for each product.
+await check('name: the cursor is the favicon', async () => {
   const out = [], css = await (await fetch('../src/name.css')).text();
-  for (const [sel, p] of [['.name[data-cursor=colour]', 'atem'], ['.name[data-of=ns][data-cursor=colour]', 'ns'], ['.name[data-of=orrery][data-cursor=colour]', 'orrery'], ['.name[data-of=backoffice]', 'backoffice']]) {
+  for (const [sel, p] of [['.name', 'atem'], ['.name[data-of=ns]', 'ns'], ['.name[data-of=orrery]', 'orrery'], ['.name[data-of=backoffice]', 'backoffice']]) {
     const want = encodeURIComponent(mark.faviconSvg(p).replace('viewBox="0 0 16 16"', 'viewBox="4 0 8 16" preserveAspectRatio="none"')).replace(/'/g, '%27');
-    const line = css.split('\n').find((l) => l.startsWith(sel + ' {'));
-    if (!line || !line.includes(`url("data:image/svg+xml,${want}")`)) out.push(`${p}: name.css's colour cursor is not faviconSvg('${p}')`);
-  }
-  for (const p of ['ns', 'orrery']) {
-    const a = document.createElement('span'); a.className = 'name'; a.dataset.of = p; a.dataset.plain = ''; a.dataset.cursor = 'colour';
-    a.innerHTML = '<span class="of">x</span>'; document.body.append(a);
-    const of = getComputedStyle(a.firstChild).color, ink = getComputedStyle(a).color, cur = getComputedStyle(a, '::after');
-    if (of !== ink) out.push(`${p} plain: the label is ${of}, the name ${ink}`);
-    if (!cur.backgroundImage.startsWith('url("data:image/svg+xml') || cur.animationName !== 'none') out.push(`${p}: the colour cursor is ${cur.backgroundImage.slice(0, 40)}, animation ${cur.animationName}`);
-    a.remove();
+    if (!css.split('\n').includes(`${sel} { --cursor: url("data:image/svg+xml,${want}"); }`)) out.push(`${p}: name.css's cursor is not faviconSvg('${p}')`);
   }
   return out.length ? out.join('; ') : true;
 });
-// data-stacked: ATEM over the label, no bar between them, the same letters and cursor, the cursor on the label's line.
-await check('name: stacked, ATEM stands over the label without the bar', async () => {
-  await Promise.all(['520 40px "Plus Jakarta Sans"', '400 40px "JetBrains Mono"', '400 40px "Major Mono Display"'].map((f) => document.fonts.load(f)));
-  const { nameHTML } = await import('../src/name.js'), out = [], m = 40;
-  for (const p of ['ns', 'orrery', 'backoffice']) {
-    const a = document.createElement('span'); a.className = 'name'; a.dataset.of = p; a.dataset.stacked = ''; a.style.cssText = `position:absolute;left:0;top:0;--name-size:${m}px`;
-    a.innerHTML = nameHTML(p); document.body.append(a);
-    const box = (s) => a.querySelector(s).getBoundingClientRect(), lab = box('.lab'), of = box('.of'), all = a.getBoundingClientRect(), cur = getComputedStyle(a, '::after');
-    if (getComputedStyle(a.querySelector('.slash')).display !== 'none') out.push(`${p}: the bar is there`);
-    if (of.top < lab.bottom - 1) out.push(`${p}: the label starts at ${of.top.toFixed(1)}, ATEM ends at ${lab.bottom.toFixed(1)}`);
-    if (Math.abs(of.left - lab.left) > 0.1 * m) out.push(`${p}: the label starts ${(of.left - lab.left).toFixed(1)} px from ATEM's start`);
-    if (Math.abs(parseFloat(cur.width) - 0.4472 * m) > 0.05) out.push(`${p}: the cursor is ${cur.width} wide`);
-    if (Math.abs(all.right - of.right - parseFloat(cur.marginLeft) - parseFloat(cur.width)) > 1) out.push(`${p}: the cursor is not right after the label (${(all.right - of.right).toFixed(1)} px)`);
-    if (all.height > 2.2 * m) out.push(`${p}: ${all.height.toFixed(1)} px tall for two lines at ${m}`);
+// The cursor stands on the letters' line in every name, a hair under it beside a narrow foot, in HTML where the canvas
+// has it; the bar is as tall as ATEM's capitals.
+await check('name: the cursor stands on the letters\' line, the bar as tall as the capitals', async () => {
+  const { name } = await names(), out = [], m = 100;
+  for (const [p, down] of [['atem', 0], ['ns', 2], ['orrery', 2.6], ['backoffice', 1.6]]) {
+    const a = name(p, { m }), foot = document.createElement('i'); foot.style.cssText = 'display:inline-block;width:0;height:0';
+    a.querySelector('.lab').append(foot); // an empty inline block stands on the baseline
+    const line = foot.getBoundingClientRect().bottom; foot.remove();
+    // The cursor's own box: an element of the same class as drop.js's canvas has its place and size.
+    const c = document.createElement('i'); c.className = 'drop'; a.dataset.drop = ''; a.append(c);
+    const box = c.getBoundingClientRect(), bar = a.querySelector('.slash').getBoundingClientRect();
+    if (Math.abs(box.bottom - line - down) > 0.6) out.push(`${p}: the cursor's foot is ${(box.bottom - line).toFixed(2)} px under the line, not ${down}`);
+    if (p !== 'atem' && (Math.abs(bar.bottom - line) > 0.6 || Math.abs(bar.height - 77.48) > 0.6)) out.push(`${p}: the bar is ${bar.height.toFixed(2)} tall, ${(bar.bottom - line).toFixed(2)} under the line`);
     a.remove();
+    // And on a canvas: the lowest row in the cursor's columns.
+    const h = Math.ceil(1.04 * m), cv = document.createElement('canvas'), w = Math.ceil(mark.wordWidth(cv.getContext('2d'), { m, product: p })); cv.width = w; cv.height = h + 20;
+    const x = cv.getContext('2d'); mark.word(x, { m, base: 90, product: p });
+    const d = x.getImageData(w - 25, 0, 1, h + 20).data; let low = -1, top = -1;
+    for (let y = 0; y < h + 20; y++) if (d[y * 4 + 3] > 127) { if (top < 0) top = y; low = y + 1; }
+    const base = p === 'atem' ? 104 : 90;
+    if (Math.abs(low - base - down) > 0.6) out.push(`${p}: on a canvas ${low - base} px under it, not ${down}`);
+    // A box 1.04 m tall holds the whole cursor (its head was cut in the logo files up to v0.21.1).
+    const x2 = d[3]; if (x2 > 250 || low - top < 88) out.push(`${p}: the box cuts the cursor: ${low - top} px of it, alpha ${x2} in the first row`);
   }
   return out.length ? out.join('; ') : true;
 });
+// typeName: ink and a blink, still while letters come, a blink, then the colour; and back.
 await check('name: typeName types a product after ATEM and takes it back', async () => {
-  const { nameHTML, typeName } = await import('../src/name.js');
-  const a = document.createElement('span'); a.className = 'name'; a.innerHTML = nameHTML('atem'); document.body.append(a);
-  const out = [], of = a.querySelector('.of'), seen = [];
-  const t = typeName(a, { reduced: false, type: 1, erase: 1 });
-  const watch = new MutationObserver(() => seen.push(`${a.dataset.of || '-'}:${of.textContent}`)); watch.observe(a, { attributes: true, subtree: true, childList: true, characterData: true });
-  await t.to('ns');
-  if (a.dataset.of !== 'ns' || of.textContent !== 'North Star' || 'typing' in a.dataset) out.push(`after to('ns'): ${a.dataset.of}, "${of.textContent}"`);
-  if (!seen.includes('ns:Nor')) out.push('it did not type letter by letter');
-  await t.to('orrery');
-  if (a.dataset.of !== 'orrery' || of.textContent !== 'orrery') out.push(`after to('orrery'): ${a.dataset.of}, "${of.textContent}"`);
-  if (!seen.includes('ns:') || !seen.includes('-:')) out.push('it did not take North Star back to ATEM first');
-  await t.to(null);
-  if ('of' in a.dataset || of.textContent) out.push(`after to(null): ${a.dataset.of}, "${of.textContent}"`);
-  const r = typeName(a, { reduced: true }); r.to('ns');
-  if (a.dataset.of !== 'ns' || of.textContent !== 'North Star') out.push('reduced: not there at once');
+  const { name, typeName } = await names(), a = name('atem'), out = [], of = a.querySelector('.of'), seen = [];
+  const quick = { reduced: false, lead: 4, type: 1, erase: 1, tail: 4, settle: 4 }, t = typeName(a, quick);
+  const watch = new MutationObserver(() => { const s = `${a.dataset.typing || '-'}|${a.dataset.of || '-'}|${of.textContent}`; if (s !== seen.at(-1)) seen.push(s); });
+  watch.observe(a, { attributes: true, subtree: true, childList: true, characterData: true });
+  const at = (k, words) => { if ((a.dataset.of || '') !== k || of.textContent !== words || 'typing' in a.dataset) out.push(`not at ${k || 'atem'} "${words}": ${a.dataset.of}, "${of.textContent}", ${a.dataset.typing}`); };
+  await sleep(50); const going = t.to('ns'), inked = 'drop' in a.dataset; await going; at('ns', 'North Star');
+  for (const s of ['blink|-|', 'still|ns|', 'still|ns|Nor', 'blink|ns|North Star', '-|ns|North Star']) if (!seen.includes(s)) out.push(`it never was ${s}`);
+  if (seen.some((s) => /^-\|ns\|.{0,9}$/.test(s))) out.push('the cursor had its colour mid-word');
+  await t.to('orrery'); at('orrery', 'orrery');
+  if (!inked) out.push('its first turn to ink had no canvas');
+  if (!seen.includes('still|-|')) out.push('it did not take North Star back to ATEM first');
+  await t.say('Hi 👋'); at('say', 'Hi 👋');
+  if (seen.some((s) => /[\ud800-\udbff]$/.test(s))) out.push('it typed half a letter');
+  await t.say('Hi there'); at('say', 'Hi there');
+  if (seen.filter((s) => s === 'still|say|').length !== 1) out.push('it took back more than it had to');
+  await t.to(null); at('', '');
+  // Sent elsewhere on the way, and in the rest after: one promise, kept at the last place asked for.
+  const first = t.to('ns'); await sleep(8); const second = t.to('backoffice'); await Promise.all([first, second]); at('backoffice', 'Backoffice');
+  if (first !== second) out.push('a second wish on the way has a promise of its own');
+  // stop: there and then, the promise kept, nothing typed after.
+  const cut = t.to('ns'); await sleep(8); t.stop(); await cut; const was = of.textContent; await sleep(30);
+  if (of.textContent !== was || 'typing' in a.dataset || 'drop' in a.dataset) out.push('stop() did not stop it');
+  await t.to('ns'); at('ns', 'North Star');
+  const r = typeName(a, { reduced: true }); r.to('orrery'); at('orrery', 'orrery');
   watch.disconnect(); a.remove();
   return out.length ? out.join('; ') : true;
 });
+// The cursor's drop: a canvas in the cursor's own place only while it moves, from ink to the product's colours and back;
+// without WebGL, or with its context taken, too; and one context for the page, asked for only when a name first writes.
+{
+  const load = async (own) => (await import(`../src/drop.js?${own}`)).drop; // a module of its own: no context yet
+  const pixels = (cv) => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let white = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) white++; return white / n; };
+  // The way to ink and back on `a`, the canvas looked at half way: { mid, end }, the share of it still in ink.
+  const run = async (drop, a, name) => {
+    const d = drop(a, { spread: 400 }); d.go(false); await sleep(50); d.go(true);
+    d.stop(); d.go(false); await frames(9, 45);
+    if ('drop' in a.dataset || a.querySelector('canvas')) return 'the canvas stays in the name at rest in ink';
+    d.go(true); await frames(2);
+    const cv = a.querySelector('canvas'); if (!cv) return 'no canvas while the colour spreads';
+    const cur = cv.getBoundingClientRect(), start = pixels(cv);
+    if (Math.abs(cur.height - 0.8944 * 40) > 0.1 || getComputedStyle(a, '::after').visibility !== 'hidden') return `the canvas is ${cur.height} px tall over a cursor ${getComputedStyle(a, '::after').visibility}`;
+    await frames(6); const mid = pixels(cv);
+    if (name) shots[name] = cv.toDataURL('image/png').split(',')[1];
+    await frames(13); const end = pixels(cv);
+    await frames(6, 45);
+    if ('drop' in a.dataset || a.querySelector('canvas')) return 'the canvas stays in the name at rest in colour';
+    return start > 0.6 && mid < start && end < 0.1 ? true : `in ink: ${start.toFixed(2)} at first, ${mid.toFixed(2)} on the way, ${end.toFixed(2)} at the end`;
+  };
+  const P = HTMLCanvasElement.prototype, get = P.getContext;
+  await check('drop: the colour spreads from ink, in WebGL, and leaves nothing behind', async () => {
+    const { name } = await names(), drop = await load('shared'), made = [];
+    P.getContext = function (k, ...r) { const g = get.call(this, k, ...r); if (k === 'webgl') made.push(g); return g; };
+    try {
+      const a = name('ns'), b = name('orrery'), idle = drop(b); if (made.length) return 'a context before any name moved';
+      const one = await run(drop, a, 'drop-ns.png'), two = one === true ? await run(drop, b, 'drop-orrery.png') : true; idle.stop();
+      if (one !== true || two !== true) return `${one}; ${two}`;
+      if (made.length !== 1) return `${made.length} contexts for two names`;
+      // Taken by the browser: the next one draws all the same, on a context made anew, and nothing is thrown.
+      if (!made[0]) return { skip: 'no WebGL' };
+      made[0].getExtension('WEBGL_lose_context').loseContext(); await sleep(20);
+      const again = await run(drop, a); a.remove(); b.remove();
+      return again !== true ? `after a lost context: ${again}` : made.length === 2 ? true : `${made.length} contexts after a loss`;
+    } finally { P.getContext = get; }
+  });
+  await check('drop: lost on the way, and without WebGL, the colour spreads all the same', async () => {
+    const { name } = await names(), a = name('ns'); let gl = null;
+    P.getContext = function (k, ...r) { const g = get.call(this, k, ...r); if (k === 'webgl') gl = g; return g; };
+    try {
+      const e = (await load('lost'))(a, { spread: 400 });
+      e.go(false); await sleep(50); e.stop(); e.go(true); await frames(3);
+      if (!gl) return { skip: 'no WebGL' };
+      gl.getExtension('WEBGL_lose_context').loseContext(); await frames(2);
+      const cv = a.querySelector('canvas'); if (!cv) return 'the canvas went with its context';
+      await frames(8); const mid = pixels(cv); await frames(7, 45);
+      if (mid > 0.7 || 'drop' in a.dataset) return `after the loss ${mid.toFixed(2)} in ink, ${'drop' in a.dataset ? 'never at rest' : 'at rest'}`;
+      P.getContext = function (k, ...r) { return k === 'webgl' ? null : get.call(this, k, ...r); };
+      const f = (await load('none'))(a, { spread: 400 });
+      f.go(false); await sleep(50); f.stop(); f.go(true); await frames(8);
+      const plain = a.querySelector('canvas'); if (!plain) return 'without WebGL no canvas';
+      const half = pixels(plain); shots['drop-no-webgl.png'] = plain.toDataURL('image/png').split(',')[1];
+      f.stop();
+      return half > 0.02 && half < 0.9 && !a.querySelector('canvas') ? true : `without WebGL ${half.toFixed(2)} in ink half way`;
+    } finally { P.getContext = get; a.remove(); }
+  });
+}
 // The blink is written twice: tokens.js (`blink`, for canvases) and name.css (name-blink, so the name needs no
 // tokens.css). They must say the same: on for the same share of the same period.
 await check('blink: tokens.js and name.css say the same', async () => {
@@ -756,8 +820,8 @@ await check('blink: tokens.js and name.css say the same', async () => {
   for (const [file, got] of [['name.css name-blink', share(name, 'name-blink')]]) {
     if (got !== blink.on) out.push(`${file}: on for ${got}, tokens.js says ${blink.on}`);
   }
-  const cursor = name.find((r) => r.selectorText === '.name::after');
-  if (!cursor) out.push('name.css has no .name::after');
+  const cursor = name.find((r) => r.selectorText === '.name[data-typing="blink"]::after');
+  if (!cursor) out.push('name.css has no blinking cursor');
   else {
     const st = cursor.style;
     if (st.animationName !== 'name-blink' || parseFloat(st.animationDuration) * 1000 !== blink.period || !st.animationDuration.endsWith('s') || st.animationDuration.endsWith('ms') || st.animationIterationCount !== 'infinite') out.push(`name.css: the cursor's animation is ${st.animation}, tokens.js says ${blink.period} ms`);
@@ -2184,14 +2248,14 @@ await check('demo.html loads, without errors, with every mark', async () => {
   frame.srcdoc = html.replace('<head>', '<head>' + watch);
   document.body.append(frame);
   await new Promise((r) => frame.addEventListener('load', r, { once: true }));
-  const w = frame.contentWindow, want = Object.keys(mark.products).length * 5;
+  const w = frame.contentWindow, want = Object.keys(mark.products).length * 2;
   let marks = 0;
-  for (let k = 0; k < 100 && (marks = w.document.querySelectorAll('#marks canvas').length) < want; k++) await sleep(50);
+  for (let k = 0; k < 100 && (marks = w.document.querySelectorAll('#marks canvas.icon').length) < want; k++) await sleep(50);
   await sleep(200);
   const errors = [...w.errors];
   frame.remove();
   if (errors.length) return `errors: ${errors.join('; ')}`;
-  return marks === want ? true : `${marks} marks drawn, not ${want}`;
+  return marks === want ? true : `${marks} icons drawn, not ${want}`;
 });
 
 document.getElementById('out').textContent = JSON.stringify({ results, shots, exports });
