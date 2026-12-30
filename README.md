@@ -402,19 +402,19 @@ three are not options of `obsidian.js`; they were changed in a copy for these fi
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.21.1
+npm install github:atem-lab/kit#v0.22.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.21.1        # in the site's repo: fetches the tag into /kit/v0.21.1/
+scripts/kit.sh v0.22.0        # in the site's repo: fetches the tag into /kit/v0.22.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.21.1/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.22.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.21.1/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.22.0/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
@@ -425,13 +425,13 @@ meet another version's.
 ## Changing it
 
 1. Change it here; look at it with `npm run demo`, and run `npm run check`.
-2. Raise the version with `npm version 0.21.1 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
+2. Raise the version with `npm version 0.22.0 --no-git-tag-version` (in `package.json` and `package-lock.json` both; it
    neither commits nor tags), commit, and push `main`: `git push origin main`. CI checks it again; wait until it has
    passed.
-3. Then tag that commit and push the tag: `git tag v0.21.1 && git push origin v0.21.1`. CI checks the tag too, and makes
+3. Then tag that commit and push the tag: `git tag v0.22.0 && git push origin v0.22.0`. CI checks the tag too, and makes
    it a release with every product's icons (`icons.zip`) and the small modules (`min.zip`).
 4. Once CI has made the release, move each place that uses it to the new tag, with its icons in the same step: in
-   North Star `npm run atem-kit -- v0.21.1`, on atem-lab.com `scripts/kit.sh v0.21.1` (it also points the pages at the
+   North Star `npm run atem-kit -- v0.22.0`, on atem-lab.com `scripts/kit.sh v0.22.0` (it also points the pages at the
    new folder; the folder they had stays for one release, for pages a browser has cached, and older ones no page asks
    for are removed).
 
