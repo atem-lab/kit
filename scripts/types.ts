@@ -6,7 +6,7 @@ import { ascii, DEFAULTS, MASK_MODES, type Ascii, type AsciiOptions } from '@ate
 import { obsidian, OBSIDIAN, type Obsidian } from '@atem-lab/kit/obsidian.js';
 import { carve, pace, SWEEP, type Carve } from '@atem-lab/kit/carve.js';
 import { HEAD, leave, arrive, reveal } from '@atem-lab/kit/pass.js';
-import { agent, drawAgent, lattice, projector, shade, glyphIndex, nearEye, whileSeen, type Agent } from '@atem-lab/kit/agent.js';
+import { agent, drawAgent, lattice, projector, shade, glyphIndex, nearEye, living, whileSeen, type Agent } from '@atem-lab/kit/agent.js';
 import { molten, drawMolten, mirror, speech, type Mirror, type MoltenHandle } from '@atem-lab/kit/molten.js';
 import { icon, word, wordWidth, og, faviconSvg, ATEM_HTML, ATEM_SPACING } from '@atem-lab/kit/mark.js';
 import { nameHTML, typeName, TYPING, type NameTyper } from '@atem-lab/kit/name.js';
@@ -104,3 +104,9 @@ const line: number | undefined = strip(new Error(EARLY), ['/']).at[0]?.line;
 errors({ version: '1' });
 // @ts-expect-error a browser or a server
 errors({ app: 'x', where: 'phone' });
+
+// An agent of one's own: the living one's parts, and the angle kept by whoever draws.
+drawAgent(ctx, 100, t, { think: 1, angle: 1.2 });
+living(canvas, { fps: 20, mood: 'idle' }, (c, size, now) => drawAgent(c, size, now.t, { ...now })).set({ mood: 'thinking' });
+// @ts-expect-error the stone has an angle, no rate
+drawMolten(ctx, 100, t, { spin: 1 });

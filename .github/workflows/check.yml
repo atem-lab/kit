@@ -1,14 +1,16 @@
-# The kit's checks on every push and pull request; on a version tag (v*) also a release with every product's icons
-# (icons.zip) and the modules made small (min.zip, scripts/build.mjs).
+# The kit's checks on every push to main and every pull request. Started by hand on main (npm run release, or Run workflow),
+# it also releases package.json's version once every check has passed: the tag and the release in one go, with every
+# product's icons (icons.zip), the modules made small (min.zip, scripts/build.mjs) and the changelog's entry as notes. No
+# tag is pushed by hand, so none can stand on a commit whose checks failed.
 # WebGL is drawn in software here, so the checks are slow: src/ and the small files are checked at once, on a machine each.
 # Actions are pinned to a commit (its version named beside it); only the release job may write to the repo.
 name: check
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
-# A newer push to a pull request stops its older run. A run of main or of a tag has a group of its own (its run's id):
+  workflow_dispatch:
+# A newer push to a pull request stops its older run. A run of main or of a release has a group of its own (its run's id):
 # sharing one, even without cancelling, a run that waits would be dropped for a newer one.
 concurrency:
   group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -55,9 +57,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: package.json and the tag agree
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: this version can be released (on main, new, and in the changelog)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "release from main, not $GITHUB_REF"; exit 1; }
+          v="$(node -p "require('./package.json').version")"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$v")" ]; then echo "v$v is out already: raise the version"; exit 1; fi
+          node scripts/changelog.mjs notes "$v" >/dev/null
       - name: fonts, the same as the checks have
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
       - name: typescript, for the types
@@ -73,12 +79,13 @@ jobs:
           path: dist/icons
   release:
     needs: [check, icons] # both parts of check, and icons
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # An artifact holds what is inside the folder uploaded, not the folder: each goes back where it was.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -95,6 +102,7 @@ jobs:
         run: |
           (cd dist && zip -qr ../icons.zip icons)
           (cd dist/min && zip -qr ../../min.zip src)
-          # A re-run finds the release made: it replaces its files.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" icons.zip min.zip --clobber
-          else gh release create "$GITHUB_REF_NAME" icons.zip min.zip --title "$GITHUB_REF_NAME" --generate-notes; fi
+          v="$(node -p "require('./package.json').version")"
+          node scripts/changelog.mjs notes "$v" > notes.md
+          # It makes the tag too, on the very commit checked; one that is there already is never moved nor its files replaced.
+          gh release create "v$v" icons.zip min.zip --target "$GITHUB_SHA" --title "v$v" --notes-file notes.md

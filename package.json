@@ -75,7 +75,9 @@
     "build": "node scripts/build.mjs",
     "types": "tsc",
     "check": "node scripts/build.mjs && node scripts/check.mjs",
-    "name-css": "node scripts/name-css.mjs"
+    "name-css": "node scripts/name-css.mjs",
+    "version": "node scripts/changelog.mjs raise",
+    "release": "gh workflow run check.yml --ref main"
   },
   "repository": {
     "type": "git",

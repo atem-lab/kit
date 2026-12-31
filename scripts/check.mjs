@@ -74,7 +74,7 @@ const BUDGET = {
   'dist/min/src/molten.js': 9150, 'dist/min/src/mark.js': 5800, 'dist/min/src/name.js': 1600, 'dist/min/src/drop.js': 4600, 'dist/min/src/pass.js': 3950, 'dist/min/src/agent.js': 4300,
   'dist/min/src/tokens.js': 900, 'dist/min/src/errors.js': 2600, 'dist/min/src/name.css': 11500,
 };
-const FONTS_BUDGET = 293000; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files
+const FONTS_BUDGET = 308500; // v0.16.0: + Plus Jakarta Sans (the name), 49 KB in two files; v0.23.0: + JetBrains Mono's Latin Extended (ğ, ş, İ), 15 KB, fetched only by a page that uses one
 if (source && wanted('repo')) Object.assign(results, await repo(root, Object.keys(BUDGET)));
 if (small && !only) for (const [file, max] of Object.entries(BUDGET)) {
   const size = existsSync(join(root, file)) ? (await stat(join(root, file))).size : Infinity;

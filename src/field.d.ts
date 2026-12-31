@@ -59,10 +59,12 @@ export const engine: {
     /** The next step counts from `at` (ms), as after a rest. */
     from(at: number): void;
   };
-  /** Keeping up on a slow machine: half the canvas px, then at most 12 draws a second. */
-  slowMachine(): { readonly fine: number; readonly quality: number; measure(dt: number, options: { adapt?: boolean; paused?: boolean }): boolean; may(at: number): boolean; drawn(at: number, onGpu: boolean): void; rested(): void };
+  /** Keeping up on a slow machine: half the canvas px, then at most 12 draws a second; full detail is tried again after ten smooth seconds, later each time it proves too much. */
+  slowMachine(gl: WebGLRenderingContext | null): { readonly fine: number; readonly quality: number; measure(dt: number, options: { adapt?: boolean; paused?: boolean }): boolean; may(at: number): boolean; drawn(at: number, onGpu: boolean): void; rested(): void };
   /** The canvas sized to its CSS box at 1–2 canvas px per CSS px, times `fine`. */
   sizeCanvas(canvas: HTMLCanvasElement, fine: number): { dpr: number; w: number; h: number; changed: boolean };
+  /** The canvas's CSS box in CSS px, as the browser last told it: no layout read. */
+  cssBox(canvas: HTMLCanvasElement): { w: number; h: number };
   num(v: unknown, min: number, fallback: number): number;
   same(a: unknown, b: unknown): boolean;
   defaulted<T extends Options>(next: T, defaults: Options): T;
@@ -79,7 +81,7 @@ export const engine: {
     options(): { paused?: boolean; clock?: (() => number) | null; onFrame?: ((...args: any[]) => void) | null; onDrawn?: ((...args: any[]) => void) | null; adapt?: boolean };
     slow: ReturnType<typeof engine.slowMachine>; eased: ReturnType<typeof engine.easing>; api: unknown; start: number;
     resize(): void; render(t: number): void; speed(): number; moment(flowed: number, at: number): number; still(): boolean; onGpu(): boolean;
-  }): { touch(): void; wake(): void; draw(t: number): void; readonly last: number; flowed: number; readonly waiting: boolean; stop(): void };
+  }): { touch(): void; wake(): void; draw(t: number): void; seek(t: number): void; readonly last: number; flowed: number; readonly waiting: boolean; stop(): void };
   /**
    * What a backdrop holds on the GPU: built now and when a lost context comes back, freed at stop() (which also lets go of the canvas).
    * shaders(), if given, lists the programs it needs ([fragment shader, vertex shader (QUAD_VS when left out)] each) and build is given them made:

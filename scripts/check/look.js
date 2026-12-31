@@ -49,7 +49,7 @@ await check('fonts: block for the name and labels, swap for text', () => {
 });
 // A letter the Latin file has (Turkish ı, French œ) is drawn from it: the Latin Extended file isn't fetched for it.
 // In a page of its own, so no other check has fetched either file yet.
-for (const [fam, wt] of [['Mona Sans', 900], ['Plus Jakarta Sans', 520]]) await check(`fonts: ${fam} fetches the Latin Extended file only for letters it alone has`, async () => {
+for (const [fam, wt] of [['Mona Sans', 900], ['Plus Jakarta Sans', 520], ['JetBrains Mono', 400]]) await check(`fonts: ${fam} fetches the Latin Extended file only for letters it alone has`, async () => {
   const frame = document.createElement('iframe');
   frame.srcdoc = `<link rel="stylesheet" href="${new URL('../src/fonts.css', location.href)}"><script>
     const files = () => [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === '${fam}').map((f) => f.status).join(' ');
@@ -136,4 +136,12 @@ await check('demo.html loads, without errors, with every mark', async () => {
   frame.remove();
   if (errors.length) return `errors: ${errors.join('; ')}`;
   return marks === want ? true : `${marks} icons drawn, not ${want}`;
+});
+// Turkish, Polish and Czech letters are the face's own, as wide as its others, not another font's put in.
+await check('fonts: JetBrains Mono has the Latin Extended letters itself', async () => {
+  const c = document.createElement('canvas').getContext('2d'), text = 'ğşıĞİŞẞąęłřů', out = [];
+  await Promise.all([document.fonts.load('400 40px "JetBrains Mono"', 'a'), document.fonts.load('400 40px "JetBrains Mono"', text)]);
+  const drawn = (ch, font) => { c.canvas.width = 60; c.canvas.height = 80; c.font = font; c.fillText(ch, 5, 55); return c.canvas.toDataURL(); };
+  for (const ch of text) for (const other of ['serif', 'sans-serif', 'monospace']) if (drawn(ch, `400 40px "JetBrains Mono", ${other}`) === drawn(ch, `400 40px ${other}`)) out.push(`${ch} is ${other}'s`);
+  return out.length ? out.join('; ') : true;
 });

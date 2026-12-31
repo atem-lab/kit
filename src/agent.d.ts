@@ -26,9 +26,10 @@ export function drawAgent(ctx: CanvasRenderingContext2D, size: number, t: number
 export function resetAgentGlyphs(): void;
 /** The frames of a living one (agent, molten): draw() in each, none asked for while the canvas is out of view (it goes on 300 px before it comes in). Returns stop(). */
 export function whileSeen(canvas: HTMLCanvasElement, draw: () => void): () => void;
-export type Living<O> = { set(options: Partial<O>): void; stop(): void };
+export type LivingOptions = { theme?: AgentTheme; fps?: number; mood?: AgentMood; look?: [number, number] | null };
+export type Living<O> = { set(options: LivingOptions & Partial<Omit<O, keyof LivingOptions>>): void; stop(): void };
 /** What a living one is, whatever draws it: agent() and molten() are this with drawAgent and drawMolten. */
-export function living<O extends { theme?: AgentTheme; fps?: number; mood?: AgentMood; look?: [number, number] | null }>(canvas: HTMLCanvasElement, options: O, draw: (ctx: CanvasRenderingContext2D, size: number, now: { t: number; think: number; talk: number; angle: number; flow: number; glad: boolean; look: [number, number] }, options: O) => void): Living<O>;
+export function living<O extends LivingOptions>(canvas: HTMLCanvasElement, options: O, draw: (ctx: CanvasRenderingContext2D, size: number, now: { t: number; think: number; talk: number; angle: number; flow: number; glad: boolean; look: [number, number] }, options: O) => void): Living<O>;
 export type AgentMood = 'idle' | 'thinking' | 'talking' | 'glad';
 export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number }): void; stop(): void };
 export function agent(canvas: HTMLCanvasElement, options?: { theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number; mood?: AgentMood }): Agent;

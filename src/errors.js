@@ -1,13 +1,15 @@
 // An app's own errors, told to ATEM's server with everything personal left out: what kind of error, where in our code,
 // in which version, on which page. Never the message (it can carry what somebody typed), never an address, a person or
 // a number for one. Any app takes it: a page (`watch`), a server's function (`guard`), a framework's own hook
-// (`report`). Without JavaScript, the same few words posted to the same address do (README, "Errors").
+// (`report`). Without JavaScript, the same few words posted to the same address do (docs/errors.md).
 //   const { watch } = errors({ app: 'atem-lab.com', version: 'a1b2c3d', page: () => (PAGES.includes(location.pathname) ? location.pathname : '') });
 //   watch();
 
 /** In a page's <head>, before any other script: keeps what goes wrong until watch() has loaded and takes it over. */
 export const EARLY = "(function(q,h){h=q.hear=function(e){q.length<9&&q.push(e)};addEventListener('error',h);addEventListener('unhandledrejection',h)})(self.atemErrors=[])";
 
+// All that is ATEM's own in this file: where its server listens (`to` is another).
+const HOME = 'https://api.atem-lab.com/error';
 const FRAMES = 5, AGAIN = 60000, MOST = 20;
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 // Chrome and Node: "  at name (file:1:2)" or "  at file:1:2". Firefox and Safari: "name@file:1:2".
@@ -45,7 +47,7 @@ export function strip(error, own, event) {
 }
 
 /** One app's errors. `report` tells of one, `watch` of every one a page doesn't catch, `guard` of what a server's function throws (and throws it on). None of them ever throws by itself. */
-export function errors({ app, version = '', to = 'https://api.atem-lab.com/error', where = typeof document === 'undefined' && typeof importScripts === 'undefined' ? 'server' : 'browser', own = typeof location === 'undefined' ? [] : [location.origin + '/'], page = '', send }) {
+export function errors({ app, version = '', to = HOME, where = typeof document === 'undefined' && typeof importScripts === 'undefined' ? 'server' : 'browser', own = typeof location === 'undefined' ? [] : [location.origin + '/'], page = '', send }) {
   const told = new Map();
   version = String(version).replace(/[^\w.:+-]/g, '-').slice(0, 40);
   const post = send || ((r) => fetch(`${to}/${app}`, {
