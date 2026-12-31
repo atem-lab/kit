@@ -19,7 +19,7 @@ version, whatever version it comes from in between.
 - The small files (`min.zip`) lost every colour past the sixth: a space was taken out of a shader. `src/` was right.
 - Carve on a slow machine gives way with all it draws, not only the last step; a carve held still is drawn again once its face
   has loaded; a `background` of your own is the ground everywhere; at `dim` 0 and without WebGL it asks for no frames.
-- Obsidian made paused shows its start, not its empty first second.
+- Obsidian made paused shows its start (40 s), not the field's sparse first moment.
 - A slow spell isn't for ever: full detail is tried again after ten seconds, a minute, six minutes …
 - The pass: a link opened from the keyboard sweeps from the link, not from the corner; its `#place` arrives; a download and a
   place in the same page are the browser's; without `HEAD` in the page `reveal()` still ends.
