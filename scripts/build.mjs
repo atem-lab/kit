@@ -33,7 +33,7 @@ function templates(js, shader) {
         if (js[j] === '`' || (js[j] === '$' && js[j + 1] === '{')) break;
         text += js[j++];
       }
-      o += shader(text);
+      o += shader(text, o.endsWith('}'), js[j] === '$');
       if (js[j] === '`') { depth.pop(); o += '`'; i = j + 1; last = '`'; }
       else { depth[depth.length - 1] = 0; o += '${'; i = j + 2; last = '{'; }
       continue;
@@ -70,14 +70,16 @@ function templates(js, shader) {
 // A shader's text, small: its // comments (to the end of the line) go, then the spaces at the start and end of each
 // line, then empty lines. A line stays a line (a #define ends at its line's end). Only text that reads as a shader
 // (it has `void main` or `precision`, or a GLSL function or uniform) is touched: other templates (SVG, CSS, messages)
-// are left as they are.
+// are left as they are. A text that begins or ends at a ${…} (`after`, `before`) keeps its spaces there: `#define N ${n}`
+// needs the one before the number. A comment may not run into a ${…}: its end can't be seen from here.
 const SHADERISH = /\b(void main|precision (high|medium|low)p|uniform |varying |vec[234]|float [a-zA-Z_]+\()/;
-function shader(text) {
+function shader(text, after, before) {
   if (!SHADERISH.test(text)) return text;
-  return text
-    .split('\n')
-    .map((line) => line.replace(/(^|[^:])\/\/.*$/, '$1').trim())
-    .filter((line, k, all) => line !== '' || k === all.length - 1)
+  const lines = text.split('\n'), end = lines.length - 1;
+  if (before && /(^|[^:])\/\//.test(lines[end])) throw new Error(`build: a shader's comment runs into a \${…}: ${lines[end]}`);
+  return lines
+    .map((line, k) => { line = line.replace(/(^|[^:])\/\/.*$/, '$1'); if (k || !after) line = line.trimStart(); return k === end && before ? line : line.trimEnd(); })
+    .filter((line, k) => line !== '' || k === end || (after && !k))
     .join('\n');
 }
 
@@ -90,8 +92,11 @@ for (const f of files) {
   await writeFile(join(out, 'src', f), small);
   before += src.length; after += small.length;
 }
-// The CSS and the types as they are (the CSS is small; the types aren't downloaded).
-for (const f of (await readdir(join(root, 'src'))).filter((f) => !f.endsWith('.js'))) await cp(join(root, 'src', f), join(out, 'src', f));
+// The CSS without its comments, line by line as it was; the types as they are (they aren't downloaded).
+for (const f of (await readdir(join(root, 'src'))).filter((f) => !f.endsWith('.js'))) {
+  const text = await readFile(join(root, 'src', f), 'utf8');
+  await writeFile(join(out, 'src', f), f.endsWith('.css') ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trimStart() : text);
+}
 // What the checks load beside src/.
 await cp(join(root, 'fonts'), join(out, 'fonts'), { recursive: true });
 await cp(join(root, 'scripts'), join(out, 'scripts'), { recursive: true });

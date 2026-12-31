@@ -3,7 +3,7 @@
 //
 //   import { nameHTML, typeName } from '@atem-lab/kit/name.js';
 //   a.innerHTML = nameHTML('ns');                       // ATEM | North Star▮ (a.className 'name', a.dataset.of 'ns')
-//   span.innerHTML = nameHTML('ns', { bare: true });    // North Star▮ alone (data-bare)
+//   span.innerHTML = nameHTML('ns', { bare: true });    // North Star▮ alone (data-bare, role="img", aria-label)
 //   const typer = typeName(a);                          // a: a .name with nameHTML('atem') or any product's inside
 //   typer.to('ns'); typer.to('orrery'); typer.to(null); // types North Star, takes it back and types orrery; ATEM alone
 //   typer.say('Hello');                                 // any words, in ATEM's face, with ATEM's cursor

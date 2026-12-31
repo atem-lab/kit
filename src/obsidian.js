@@ -175,7 +175,7 @@ export function obsidian(canvas, options = {}) {
   let o = { ...DEFAULTS }, theme = THEMES.dark, stops = STOPS_LINEAR, paper = hexLin(theme.background);
   // No depth buffer: nothing is drawn in depth, and one the canvas's size is memory the browser clears every frame.
   const context = host ? null : takeContext(canvas, { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }), gl = host ? host.gl : context.gl;
-  const paint = host ? (_, th) => hexLin(th.background) : canvasBackground(canvas), eased = easing(), { tint, dim } = eased, slow = slowMachine(gl);
+  const paint = host ? host.paint : canvasBackground(canvas), eased = easing(), { tint, dim } = eased, slow = host ? host.slow : slowMachine(gl);
 
   // Everything on the GPU, built at the start (once its programs are made) and again when a lost context comes back: a
   // program for each step, and a picture for each step but the last (inside carve, the last too).
@@ -227,7 +227,8 @@ export function obsidian(canvas, options = {}) {
       if (gpu.out.w !== ow || gpu.out.h !== oh) { gpu.out.w = ow; gpu.out.h = oh; target(gl, gpu.out.texture, gpu.out.fbo, ow, oh); }
     }
     // The detail is said for a screen of 2 canvas px per CSS px: one with fewer draws as many CSS px' worth.
-    const detail = Math.min(1, Math.max(0.05, (DETAIL * 2 * slow.fine) / dpr));
+    // At carve's points, sixteen a cell, half as many px of stone give the same glyphs.
+    const detail = Math.min(1, Math.max(0.05, (DETAIL * 2 * slow.fine) / dpr)) * (pts ? 0.5 : 1);
     const c = Math.max(2, Math.ceil(w * detail)), r = Math.max(2, Math.ceil(h * detail));
     fit(gpu, gpu.light, c, r);
     fit(gpu, gpu.height, c, r); // the packed height is read as it is, not blended

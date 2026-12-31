@@ -16,13 +16,13 @@
 //   theme   'dark' | 'light' ('light': a black stone on paper, its shadow under it)                 'dark'
 //   think · talk · eat (0..1) · glad · look · blink                                                 as drawAgent's
 //   amp     how loud the voice is now, 0..1, while it talks (default: a voice that isn't there)      speech(t)
-//   flow    how far its bands have flowed; spin: how far it has turned (radians)              t + 40 · t × 0.3
+//   flow    how far its bands have flowed; angle: how far it has turned (radians)             t + 40 · t × 0.3
 //   world   a picture of what is round it (a canvas, an image, or a mirror()): a sphere map          none
 //   worldStamp  when the picture is the same as at the last call, the same value (it isn't sent again); undefined:
 //               sent every call
 import { PRINT_GLSL, STOPS_LINEAR, hexLin, program, quad, texture } from './field.js';
 import { colors as tokenColors } from './tokens.js';
-import { drawAgent, whileSeen } from './agent.js';
+import { drawAgent, living } from './agent.js';
 
 const FS = `
 precision highp float;
@@ -236,9 +236,8 @@ export function speech(t) {
   return Math.min(1, syll * word * (0.55 + 0.6 * n(t * 5.3)));
 }
 
-// The glyph agent in the stone's place, turned as far as the stone is: here spin is an angle, drawAgent's is a rate (it
-// turns by t × (spin + think × 1.4)). At t = 0 no rate gives an angle: it is drawn as drawAgent has it then, unturned.
-const standIn = (ctx, size, t, state) => drawAgent(ctx, size, t, t && state.spin != null ? { ...state, spin: state.spin / t - (state.think || 0) * 1.4 } : state);
+// The glyph agent in the stone's place, turned as far as the stone is.
+const standIn = (ctx, size, t, state) => drawAgent(ctx, size, t, { ...state, angle: state.angle ?? t * 0.3 });
 
 export function drawMolten(ctx, size, t, state = {}) {
   const R = renderer();
@@ -259,7 +258,7 @@ export function drawMolten(ctx, size, t, state = {}) {
   }
   const f = (k, v) => u[k] && gl.uniform1f(u[k], v);
   gl.uniform2f(u.uRes, px, px);
-  f('uFlow', state.flow ?? t + 40); f('uSpin', state.spin ?? t * 0.3); f('uTime', t); f('uBlink', blink);
+  f('uFlow', state.flow ?? t + 40); f('uSpin', state.angle ?? t * 0.3); f('uTime', t); f('uBlink', blink);
   f('uThink', state.think || 0); f('uTalk', state.talk || 0); f('uAmp', state.amp ?? speech(t)); f('uGlad', state.glad ? 1 : 0);
   f('uEat', state.eat || 0); f('uLight', theme === 'light' ? 1 : 0); f('uHasWorld', world && sent.world ? 1 : 0);
   u.uWorld && gl.uniform1i(u.uWorld, 0);
@@ -281,36 +280,6 @@ export function drawMolten(ctx, size, t, state = {}) {
  * frames, as agent().
  */
 export function molten(canvas, options = {}) {
-  let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
-  const ctx = canvas.getContext('2d');
-  const eased = { think: 0, talk: 0 };
-  let last = -1, at = 0, flow = 40, spin = 0, frame = 0;
-  const start = performance.now();
-  const stop = whileSeen(canvas, () => {
-    const fps = Number.isFinite(o.fps) ? Math.max(1, o.fps) : 30;
-    const t = (performance.now() - start) / 1000, step = Math.floor(t * fps);
-    if (step !== last) {
-      last = step;
-      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      const size = Math.min(w, h), dt = Math.min(1, t - at);
-      at = t;
-      const k = 1 - Math.pow(0.88, dt * 30);
-      const goal = { think: o.mood === 'thinking' ? 1 : 0, talk: o.mood === 'talking' ? 1 : 0 };
-      for (const key in eased) eased[key] += (goal[key] - eased[key]) * k;
-      flow += dt * (1 + eased.think * 2.5 + eased.talk * 0.6);
-      spin += dt * (0.3 + eased.think * 1.4);
-      const look = o.look || [Math.sin(t * 0.7) * 0.12 * (1 - eased.think), Math.cos(t * 0.5) * 0.05];
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.translate(Math.round((w - size) / 2), Math.round((h - size) / 2));
-      drawMolten(ctx, size, t, { theme: o.theme, think: eased.think, talk: eased.talk, glad: o.mood === 'glad', look, flow, spin, world: o.world, worldStamp: o.world && 'stamp' in o.world ? undefined : o.world ? ++frame : undefined });
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-    }
-  });
-  return {
-    set(next) { for (const k in next || {}) if (next[k] !== undefined || k === 'world') o[k] = next[k]; },
-    stop,
-  };
+  let frame = 0;
+  return living(canvas, options, (ctx, size, now, { theme, world }) => drawMolten(ctx, size, now.t, { ...now, theme, world, worldStamp: world && !('stamp' in world) ? ++frame : undefined }));
 }

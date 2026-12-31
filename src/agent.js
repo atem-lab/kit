@@ -9,6 +9,8 @@
 // state (all optional):
 //   theme  'dark' | 'light'                                                  'dark'
 //   colors { front, mid, back, accent, eye }: the near dots, the side, the far side, a highlight, the eyes   (theme's)
+//   angle  how far it has turned, in radians. Give it when spin or think changes as it goes: worked out from t, the
+//          whole of the time gone by would turn at the new pace at once                          t × (spin + think × 1.4)
 //   spin   radians per second at rest                                                           0.3
 //   think  0..1: spins faster, a band of accent runs across it, the eyes narrow                  0
 //   talk   0..1: rings of accent run out from the eyes                                          0
@@ -83,7 +85,7 @@ export function drawAgent(ctx, size, t, state = {}) {
   const A = atlas(c, cell);
   const [lx, ly] = look;
   const blink = state.blink ?? (t % 4.1 < 0.12 ? 0.12 : 1 - think * 0.45);
-  const a = t * (spin + think * 1.4), pulse = 1 + eat * 0.02 * Math.sin(t * 5);
+  const a = state.angle ?? t * (spin + think * 1.4), pulse = 1 + eat * 0.02 * Math.sin(t * 5);
   const eyes = [-1, 1].map((s) => ({ x: mid + (s * 0.3 + lx) * R, y: mid + ly * R - EYE_UP * k, rx: R * 0.125, ry: R * 0.215 }));
   ctx.clearRect(0, 0, size, size);
   const seen = projector(a);
@@ -135,43 +137,50 @@ export function whileSeen(canvas, draw) {
 }
 
 /**
- * A living agent in a canvas (sized by CSS). options: theme, colors, fps (30).
- * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look, fps }) changes it; moods ease in. Out of
- * view it asks for no frames; it comes back as it would be by then.
+ * What a living one is (agent, molten), whatever draws it: `fps` steps a second in a canvas sized by CSS (it sits in
+ * the middle, as big as the box's shorter side; in the page with no box, display: none, nothing is drawn), its moods eased, its glances. draw(ctx,
+ * size, now, options) draws a step: now { t, think, talk, angle, flow, glad, look }. The turn and the flow are the
+ * time gone by, faster while it thinks or talks, so a mood changes how fast it turns from now on, not where it is.
  */
-export function agent(canvas, options = {}) {
-  let o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
-  const ctx = canvas.getContext('2d');
-  const eased = { think: 0, talk: 0, eat: 0 };
-  let last = -1, easedAt = 0;
-  const start = performance.now();
-  if (document.fonts) document.fonts.load("700 33px 'JetBrains Mono'").then(() => { resetAgentGlyphs(); last = -1; }, () => {});
+export function living(canvas, options, draw) {
+  const o = { theme: 'dark', fps: 30, mood: 'idle', ...options };
+  const ctx = canvas.getContext('2d'), start = performance.now(), RATE = -30 * Math.log(0.88);
+  let last = -1, at = 0, think = 0, talk = 0, thought = 0, talked = 0;
   const stop = whileSeen(canvas, () => {
     const fps = Number.isFinite(o.fps) ? Math.max(1, o.fps) : 30;
     const t = (performance.now() - start) / 1000, step = Math.floor(t * fps);
-    if (step !== last) {
-      last = step;
-      // The canvas fills its CSS box; the agent sits in the middle, as big as the box's shorter side.
-      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      const size = Math.min(w, h);
-      // Moods ease by time (12 % a 30th of a second), whatever the fps; one set out of view has arrived by the return.
-      const k = 1 - Math.pow(0.88, (t - easedAt) * 30);
-      easedAt = t;
-      const goal = { think: o.mood === 'thinking' ? 1 : 0, talk: o.mood === 'talking' ? 1 : 0, eat: 0 };
-      for (const key in eased) eased[key] += (goal[key] - eased[key]) * k;
-      // Left alone it glances around now and then.
-      const look = o.look || [Math.sin(t * 0.7) * 0.12 * (1 - eased.think), Math.cos(t * 0.5) * 0.05];
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.translate(Math.round((w - size) / 2), Math.round((h - size) / 2));
-      drawAgent(ctx, size, t, { theme: o.theme, colors: o.colors, think: eased.think, talk: eased.talk, eat: eased.eat, glad: o.mood === 'glad', look });
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-    }
+    if (step === last || (canvas.isConnected && !canvas.clientWidth)) return;
+    last = step;
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    // Moods ease by time (12 % a 30th of a second), whatever the fps; one set out of view has arrived by the return.
+    // thought, talked: the seconds spent in each, summed exactly over the step, so the steps' length doesn't show.
+    const dt = t - at, k = 1 - Math.exp(-RATE * dt), thinks = o.mood === 'thinking' ? 1 : 0, talks = o.mood === 'talking' ? 1 : 0;
+    at = t;
+    thought += thinks * dt + ((think - thinks) * k) / RATE; talked += talks * dt + ((talk - talks) * k) / RATE;
+    think += (thinks - think) * k; talk += (talks - talk) * k;
+    // Left alone it glances around now and then.
+    const look = o.look || [Math.sin(t * 0.7) * 0.12 * (1 - think), Math.cos(t * 0.5) * 0.05], size = Math.min(w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.translate(Math.round((w - size) / 2), Math.round((h - size) / 2));
+    draw(ctx, size, { t, think, talk, angle: t * 0.3 + thought * 1.4, flow: 40 + t + thought * 2.5 + talked * 0.6, glad: o.mood === 'glad', look }, o);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   });
   return {
-    set(next) { for (const k in next || {}) if (next[k] !== undefined) o[k] = next[k]; },
+    // (undefined leaves an option as it is; a world, molten's, can be let go of so)
+    set(next) { for (const k in next || {}) if (next[k] !== undefined || k === 'world') o[k] = next[k]; },
     stop,
   };
+}
+
+/**
+ * A living agent in a canvas (sized by CSS). options: theme, colors, fps (30).
+ * set({ mood: 'idle' | 'thinking' | 'talking' | 'glad', theme, colors, look, fps }) changes it; thinking and talking
+ * ease in, glad is there at once. Out of view it asks for no frames; it comes back as it would be by then.
+ */
+export function agent(canvas, options = {}) {
+  if (document.fonts) document.fonts.load("700 33px 'JetBrains Mono'").then(resetAgentGlyphs, () => {});
+  return living(canvas, options, (ctx, size, now, o) => drawAgent(ctx, size, now.t, { ...now, theme: o.theme, colors: o.colors }));
 }

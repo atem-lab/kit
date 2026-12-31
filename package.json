@@ -67,7 +67,6 @@
   "files": [
     "src",
     "fonts",
-    "scripts",
     "LICENSE"
   ],
   "scripts": {
@@ -75,7 +74,8 @@
     "demo": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "types": "tsc",
-    "check": "node scripts/build.mjs && node scripts/check.mjs"
+    "check": "node scripts/build.mjs && node scripts/check.mjs",
+    "name-css": "node scripts/name-css.mjs"
   },
   "repository": {
     "type": "git",

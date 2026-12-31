@@ -3,7 +3,8 @@
    and an upright bar, then the product in its own face, in the name's ink (Orrery's in its red), then its cursor:
    data-of="ns" (North Star), "orrery" (Orrery) or "backoffice" (ATEM's own tool, in ATEM's face).
    Needs fonts.css (Plus Jakarta Sans, JetBrains Mono, Major Mono Display). The font size is the mono size m, as in mark.js.
-   The letters' spacing needs A, T and E in spans of their own (mark.js's `ATEM_HTML`); give the name an aria-label.
+   The letters' spacing needs A, T and E in spans of their own (mark.js's `ATEM_HTML`); give the name an aria-label (and, on
+   an element that is neither a link nor a heading, role="img": a plain span has no name of its own).
 
    <a class="name" href="/" aria-label="ATEM"><span class="lab" aria-hidden="true"><span class="atem-a">A</span><span class="atem-t">T</span><span class="atem-e">E</span>M</span></a>
    <a class="name" data-of="ns" href="/" aria-label="ATEM North Star"><span class="lab" aria-hidden="true">…the same…</span><span class="slash"></span><span class="of">North Star</span></a>
@@ -12,7 +13,7 @@
    Its size: --name-size, the mono size m that everything follows (ATEM is 1.04 m, its capitals 0.775 m, the cursor
    0.4472 × 0.8944 m); by default the site's bar size below. For ATEM X px tall in capitals, m = X / 0.775.
    A product's name alone, no ATEM and no bar, for inside the product: data-bare (the same label and cursor, at the same size).
-   <span class="name" data-of="ns" data-bare><span class="of">North Star</span></span>
+   <span class="name" data-of="ns" data-bare role="img" aria-label="North Star"><span class="of">North Star</span></span>
    At rest the cursor is still. name.js's typeName makes it write: then it is ink and blinks (data-typing="blink"), holds
    still while letters come and go (data-typing="still"), and drop.js's canvas stands in its place while its colour
    comes and goes (data-drop). data-of="say": any words, in ATEM's face. */
@@ -53,6 +54,6 @@
 .name[data-of=ns][data-bare] .of { line-height: 0.9946; }
 .name[data-of=orrery][data-bare] .of { line-height: 0.9544; }
 .name[data-bare]:is([data-of=backoffice], [data-of=say]) .of { line-height: 1; }
-@media (max-width: 360px) { .name { font-size: 20px; } }
+@media (max-width: 360px) { .name { font-size: var(--name-size, 20px); } }
 /* The name inside a line of words. */
 .brand { font-family: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif; font-weight: 520; font-kerning: none; letter-spacing: -0.045em; text-transform: uppercase; }

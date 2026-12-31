@@ -12,7 +12,7 @@ export type ErrorsOptions = {
   where?: 'browser' | 'server';
   /** What our own files' addresses begin with; errors of any other code aren't told. A page: its own site. A server says its folder. */
   own?: string[];
-  /** Which page, or which function. The server keeps it only if the app has declared it. */
+  /** Which page, or which function: told as given, so say only names you know (an address can hold somebody's id). The server keeps it only if the app has declared it. */
   page?: string | (() => string);
   /** Another way to hand a report over, instead of a request. */
   send?: (report: Report) => unknown;
@@ -23,7 +23,7 @@ export type Errors = {
   /** The same function, whose errors are told and thrown on. */
   guard<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => Promise<Awaited<R>>;
   /** Tells of every error the page doesn't catch, those EARLY kept first; gives what ends it. */
-  watch(target?: Window): () => void;
+  watch(target?: Window | typeof globalThis): () => void;
 };
 /** The classic script for a page's <head>, before any other: keeps what goes wrong until watch() takes it over. */
 export const EARLY: string;

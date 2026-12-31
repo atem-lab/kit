@@ -29,7 +29,7 @@ export function hexLin(color: string): [number, number, number] | null;
 export function toSrgb(v: number): number;
 export function program(gl: WebGLRenderingContext, fs: string, vs?: string): { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 /** Several programs, all or none: one that fails throws, and those made before it are freed. */
-export function programs(gl: WebGLRenderingContext, sources: readonly string[], vs?: string): { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
+
 /** A texture clamped at its edges, blended (smooth, the default) or not; left bound. */
 export function texture(gl: WebGLRenderingContext, smooth?: boolean): WebGLTexture | null;
 /** Makes the texture w × h (its content gone) and attaches it to the framebuffer, to draw into. */

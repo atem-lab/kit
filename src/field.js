@@ -245,17 +245,6 @@ export function program(gl, fs, vs = QUAD_VS) {
   return { p, u: uniforms(gl, p) };
 }
 
-// Several programs (program() each), all or none: one that fails throws, and those made before it are freed.
-export function programs(gl, sources, vs = QUAD_VS) {
-  const made = [];
-  try {
-    for (const fs of sources) made.push(program(gl, fs, vs));
-  } catch (e) {
-    for (const p of made) gl.deleteProgram(p.p);
-    throw e;
-  }
-  return made;
-}
 // A program's uniforms by name.
 function uniforms(gl, p) {
   const u = {};
@@ -269,9 +258,9 @@ function uniforms(gl, p) {
 
 // Programs made side by side, on a context that can (KHR_parallel_shader_compile, `ext`): each compiled and linked now,
 // but nothing asked of them (asking whether a shader compiled waits for the compiler, which is what blocked the page)
-// until the driver says all are done (done(), which doesn't wait). finish() then gives them as programs() does: one
-// that failed throws, and none is left on the GPU; asked before they are done it waits for them. cancel() frees them
-// once they are done.
+// until the driver says all are done (done(), which doesn't wait). finish() then gives them as program() does: one
+// that failed throws, and none is left on the GPU; asked before they are done it waits for them (all there is to do on a
+// context without `ext`). cancel() frees them once they are done.
 // list: [fragment shader, vertex shader (QUAD_VS when left out)] each.
 function compiling(gl, list, ext) {
   const jobs = list.map(([fs, vs = QUAD_VS]) => {
@@ -511,9 +500,9 @@ function easing() {
 // Keeping up on a machine that can't (no graphics card: every pixel is the processor's work). The time between frames
 // counts only after a frame that drew and while the page is seen (a hidden tab or a stalled one, over a second, says
 // nothing about drawing). SLOW_MS on average over WINDOW_MS is too slow: one level coarser (1: half the canvas px; 2:
-// also at most SPARSE_FPS draws a second). One try back, after CALM_MS of frames under SMOOTH_MS; too slow again after
-// it and the level stays.
-const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, SPARSE_FPS = 12;
+// also at most SPARSE_FPS draws a second). A try back after CALM_MS of frames under SMOOTH_MS; each one that was too slow after
+// all makes the next wait AGAIN times as long (a page's own busy spell reads as slow drawing too, and passes).
+const SLOW_MS = 50, SMOOTH_MS = 20, WINDOW_MS = 2000, CALM_MS = 10000, AGAIN = 6, SPARSE_FPS = 12;
 // A WebGL drawn by the processor, not a graphics card (Chrome's SwiftShader, Mesa's llvmpipe, Windows' basic
 // renderer): its frames are several times dearer, and its first ones stall the page while the shaders compile.
 const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i;
@@ -527,7 +516,7 @@ function softwareGl(gl) {
 // measuring its way down while the page can't answer.
 function slowMachine(gl) {
   const soft = softwareGl(gl);
-  let level = soft ? 1 : 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, tried = soft;
+  let level = soft ? 1 : 0, drew = false, drawnAt = 0, sum = 0, count = 0, calm = 0, wait = soft ? Infinity : CALM_MS, tried = false;
   return {
     /** The share of the canvas px drawn: 1, or 0.5 on a slow machine. */
     get fine() { return level ? 0.5 : 1; },
@@ -539,14 +528,14 @@ function slowMachine(gl) {
       drew = false;
       let changed = false;
       // Told not to give way: back to full detail, and what was measured is forgotten.
-      if (!o.adapt && (level || sum)) { changed = !!level; level = 0; sum = count = calm = 0; tried = false; }
+      if (!o.adapt && (level || sum)) { changed = !!level; level = 0; sum = count = calm = 0; wait = CALM_MS; tried = false; }
       if (!counts) return changed;
       sum += dt; count++;
       if (sum < WINDOW_MS) return false;
       const mean = sum / count;
       sum = count = 0;
-      if (mean > SLOW_MS) { calm = 0; if (level < 2) { level++; return true; } }
-      else if (mean < SMOOTH_MS && level && !tried) { calm += WINDOW_MS; if (calm >= CALM_MS) { tried = true; calm = 0; level--; return true; } }
+      if (mean > SLOW_MS) { calm = 0; if (tried) { wait *= AGAIN; tried = false; } if (level < 2) { level++; return true; } }
+      else if (mean < SMOOTH_MS && level) { calm += WINDOW_MS; if (calm >= wait) { tried = true; calm = 0; level--; return true; } }
       else calm = 0;
       return false;
     },
@@ -710,7 +699,7 @@ function timeline(start, last, options, speed, eased, slow) {
 // b: { options(), pace, eased, resize(), speed(), moment(flowed, at), render(t), still(), onGpu(), api, start }.
 function frameClock(canvas, b) {
   const { slow, eased } = b;
-  const line = timeline(b.start, 0, b.options, b.speed, eased, slow);
+  const line = timeline(b.start, b.start, b.options, b.speed, eased, slow);
   let dirty = true, stopped = false, ticking = false;
   const woke = () => { if (line.over(frames.away)) dirty = true; };
   const frames = frameLoop(canvas, (at) => {
@@ -765,7 +754,7 @@ function frameClock(canvas, b) {
 // them made. On a context that can make them side by side (KHR_parallel_shader_compile) they are, out of the page's
 // way: the page goes on while the driver compiles, asked each animation frame whether it is done, and build() comes
 // then (the canvas shows its background till then, as before any first frame); ready() makes it now, waiting for the
-// compiler (to draw a frame at once). Without it they are made at once, one by one, as programs() makes them.
+// compiler (to draw a frame at once). Without it they are made at once.
 function gpuResources(canvas, context, what, build, free, built = () => {}, shaders = null) {
   const gl = context.gl;
   let gpu = null, stopped = false, job = null, poll = 0;
@@ -802,21 +791,10 @@ function gpuResources(canvas, context, what, build, free, built = () => {}, shad
     gpu = null;
     if (!gl || gl.isContextLost() || stopped) return;
     const list = shaders ? shaders() : null;
-    const ext = list && list.length ? gl.getExtension('KHR_parallel_shader_compile') : null;
-    if (ext) {
-      try { job = compiling(gl, list, ext); } catch (e) { job = null; return failed(e); }
-      poll = requestAnimationFrame(ask);
-      return;
-    }
-    let made;
-    if (list) {
-      made = [];
-      try { for (const [fs, vs] of list) made.push(program(gl, fs, vs)); } catch (e) {
-        for (const m of made) gl.deleteProgram(m.p);
-        return failed(e);
-      }
-    }
-    finish(made);
+    if (!list) return finish();
+    const ext = gl.getExtension('KHR_parallel_shader_compile');
+    try { job = compiling(gl, list, ext); } catch (e) { return failed(e); }
+    if (ext) poll = requestAnimationFrame(ask); else ready();
   };
   const lost = (e) => { e.preventDefault(); gpu = null; job = null; if (poll) cancelAnimationFrame(poll); poll = 0; };
   const restored = () => { context.restored(); make(); };

@@ -31,7 +31,7 @@
 
 // What the page left says goes in the next page's address, after #atem-pass= (never sent to a server, and nothing kept
 // in the browser), and the page arriving takes it out at once: x, y, the window's width and height, the field's time, and
-// when (ms), each a number.
+// when (ms), each a number; then the link's own #place, if it had one.
 const KEY = 'atem-pass', FRESH_MS = 10000;
 /** The classic script each page has in its <head>, before anything else (as it is: it is not run from here). */
 export const HEAD = "addEventListener('pagereveal',function(e){var v=e.viewTransition;window.atemReveal=v||null;if(v&&location.hash.indexOf('#atem-pass=')===0){v.types&&v.types.add('atem-pass');v.ready.then(function(){window.atemHold=document.documentElement.animate([{clipPath:'circle(0px at 50% 50%)'},{clipPath:'circle(0px at 50% 50%)'}],{duration:4000,pseudoElement:'::view-transition-new(root)'})},function(){})}},{once:true})";
@@ -57,12 +57,16 @@ if (typeof window !== 'undefined') addStyle();
 export function leave(event, { href, time } = {}) {
   const a = event && event.target && event.target.closest ? event.target.closest('a') : null;
   if (event && (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return false;
-  if (a && a.target && a.target !== '_self') return false;
+  if (a && ((a.target && a.target !== '_self') || a.hasAttribute('download'))) return false;
   const to = new URL(href || (a && a.href) || location.href, location.href);
-  if (to.origin !== location.origin) return false;
+  // (a place in this same page is the browser's to go to)
+  if (to.origin !== location.origin || (to.pathname === location.pathname && to.search === location.search)) return false;
   if (event) event.preventDefault();
-  const x = event ? event.clientX : innerWidth / 2, y = event ? event.clientY : innerHeight / 2;
-  to.hash = `${KEY}=${[x, y, innerWidth, innerHeight, Number.isFinite(time) ? time : '', Date.now()].map((v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)).join(',')}`;
+  // A link opened from the keyboard has no point of its own (detail 0): the middle of the link.
+  const box = a && event.detail === 0 && a.getBoundingClientRect();
+  const x = box ? box.left + box.width / 2 : event ? event.clientX : innerWidth / 2, y = box ? box.top + box.height / 2 : event ? event.clientY : innerHeight / 2;
+  const place = encodeURIComponent(to.hash.slice(1));
+  to.hash = `${KEY}=${[x, y, innerWidth, innerHeight, Number.isFinite(time) ? time : '', Date.now()].map((v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)).join(',')}${place && ',' + place}`;
   location.assign(to.href);
   return true;
 }
@@ -77,8 +81,12 @@ export function arrive() {
   const m = location.hash.match(new RegExp(`^#${KEY}=([^&]*)$`));
   if (m) {
     // Out of the address at once (a reload, a copied link or the back button opens the page as usual).
-    history.replaceState(history.state, '', location.pathname + location.search);
-    const [x, y, w, h, time, at] = m[1].split(',').map((v) => (v === '' ? NaN : Number(v)));
+    // The link's own #place is put back, and gone to (the browser saw another).
+    const said = m[1].split(','), plain = (s) => { try { return decodeURIComponent(s); } catch { return s; } }, place = plain(said[6] || '');
+    history.replaceState(history.state, '', location.pathname + location.search + (place && '#' + place));
+    const to = place && document.getElementById(plain(place));
+    if (to) to.scrollIntoView();
+    const [x, y, w, h, time, at] = said.map((v) => (v === '' ? NaN : Number(v)));
     record = { x, y, w, h, time, at };
   }
   const ok = record && Number.isFinite(record.at) && Math.abs(Date.now() - record.at) < FRESH_MS && Number.isFinite(record.x) && Number.isFinite(record.y);
@@ -97,7 +105,11 @@ export function arrive() {
 // or after (a module usually runs first); a browser without the event has none.
 function revealed() {
   if (window.atemReveal !== undefined || !('onpagereveal' in window)) return Promise.resolve(window.atemReveal || null);
-  return new Promise((r) => addEventListener('pagereveal', (e) => r(e.viewTransition || null), { once: true }));
+  // It comes before the page's first frame: once that frame runs, it has been and gone, unkept (no HEAD in this page).
+  return new Promise((r) => {
+    addEventListener('pagereveal', (e) => r(e.viewTransition || null), { once: true });
+    requestAnimationFrame(() => r(null));
+  });
 }
 // The new page hidden (a circle of nothing) for up to 4 s, as the <head> script does when it runs first.
 function hide() { return document.documentElement.animate([{ clipPath: 'circle(0px at 50% 50%)' }, { clipPath: 'circle(0px at 50% 50%)' }], { duration: 4000, pseudoElement: '::view-transition-new(root)' }); }

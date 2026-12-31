@@ -12,7 +12,7 @@ export type MoltenState = {
   /** How far its bands have flowed (default t + 40). */
   flow?: number;
   /** How far it has turned, in radians (default t × 0.3). */
-  spin?: number;
+  angle?: number;
   /** A picture of what is round it (the page's backdrop), mirrored as a sphere map. */
   world?: TexImageSource | Mirror | null;
   /** The same value as at the last call when the picture hasn't changed (it isn't sent again); undefined: sent every call. */

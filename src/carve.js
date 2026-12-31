@@ -57,14 +57,15 @@ const { takeContext, canvasBackground, easing, slowMachine, sizeCanvas, cssBox, 
 // The host its two parts draw in (obsidian and the ASCII backdrop, made with the option [engine.hosted]: host): no canvas
 // of their own, no frames, no lifecycle. Their programs are made with carve's (host.shaders(), after carve's own, in its
 // keep), built (host.build(made)), freed (host.free()) and built again with carve's when a lost context comes back;
-// host.adopt() is what a part keeps instead of gpuResources(). host.size() is the canvas's size;
+// host.adopt() is what a part keeps instead of gpuResources(). host.size() is the canvas's size, host.paint() its
+// background, host.slow how far it gives way (measured on carve's own frames);
 // host.samples, when set, the points carve reads ({ w, h, uv }: 4 × 4 a cell, uv the share of the screen they cover):
 // then a part draws its last picture only there, a px a point. samplesShader(head, glyph): the ASCII backdrop's shader for
 // them, from its head and its glyph (its colour as `col`, from `px`): a point as the whole picture would read there.
-function makeHost(gl) {
+function makeHost(gl, slow, paint) {
   const parts = [];
   return {
-    gl,
+    gl, slow, paint,
     samples: null,
     samplesShader: (head, glyph) => `${head}vec3 at(vec2 px) {
 ${glyph}  return toSrgb(col);
@@ -119,9 +120,9 @@ uniform vec3 uPaper;
 ${PRINT_GLSL}
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
-// How much of the field is here: on black its strongest channel (blue and magenta are as present as white, though the
-// eye takes them darker); on paper the ink's darkness.
-float amount(vec3 c) { float p = lum(uPaper); return uLight > 0.5 ? clamp((p - lum(c)) / max(p, 1e-3), 0.0, 1.0) : max(c.r, max(c.g, c.b)); }
+// How much of the field is here, over the background: on a dark one its strongest channel (blue and magenta are as
+// present as white, though the eye takes them darker); on paper the ink's darkness.
+float amount(vec3 c) { float p = lum(uPaper); return uLight > 0.5 ? clamp((p - lum(c)) / max(p, 1e-3), 0.0, 1.0) : max(c.r - uPaper.r, max(c.g - uPaper.g, max(c.b - uPaper.b, 0.0))); }
 `;
 // One texel a cell: its colour (rgb) and value (a), eased from the last step's.
 const CELL_FS = `${HEAD}
@@ -136,6 +137,7 @@ void main() {
     vec2 uv = uSamples > 0.5 ? (floor(gl_FragCoord.xy) * 4.0 + ij) / (uGrid * 4.0) : (base + ij * 0.25 * uCell) / uRes;
     vec3 o = lin(texture2D(uStone, uv).rgb), s = lin(texture2D(uForms, uv).rgb);
     float a = amount(o), b = amount(s);
+    if (uLight < 0.5) { o = max(o - uPaper, 0.0); s = max(s - uPaper, 0.0); }
     sl += a; ml = max(ml, a); cl += o * a;
     sa += b; ca += s * b;
   }
@@ -178,7 +180,7 @@ vec3 glyphAt(vec2 p, vec2 cell, vec2 f) {
   float idx = v < 0.015 ? 0.0 : 1.0 + floor(pow(v, 0.85) * 7.99);
   float g = idx < 0.5 ? 0.0 : texture2D(uGlyphs, vec2((idx + f.x) / 11.0, 1.0 - f.y)).a;
   vec3 paper = uPaper;
-  vec3 carved = uLight > 0.5 ? printed(hue, g * (0.28 + 0.67 * v), paper, 1.0) : hue * g * (0.3 + 0.7 * v) * uGain;
+  vec3 carved = uLight > 0.5 ? printed(hue, g * (0.28 + 0.67 * v), paper, 1.0) : paper + hue * g * (0.3 + 0.7 * v) * uGain;
   vec3 col = toSrgb(carved);
   // In a sweep, ahead of its front, the stone as obsidian draws it (the home page's to the pixel), darkening toward the
   // front so the glyphs come out of the dark rather than cut the stone.
@@ -236,11 +238,11 @@ export function carve(canvas, options = {}) {
   // Obsidian and the ASCII backdrop, drawn in carve's context into pictures of their own (carve's host), at the
   // canvas's size, only when carve asks (frame). Their programs are made with carve's, and built, freed and rebuilt with
   // what carve holds.
-  const host = makeHost(gl);
+  const host = makeHost(gl, slow, () => paper);
   let size = { w: 1, h: 1, dpr: 1, changed: false }, stopped = false;
   host.size = () => size;
-  const stone = obsidian(null, { theme: o.theme, paused: true, adapt: false, [hosted]: host });
-  const forms = ascii(null, { theme: o.theme, paused: true, adapt: false, [hosted]: host });
+  const stone = obsidian(null, { theme: o.theme, background: o.background, paused: true, adapt: false, [hosted]: host });
+  const forms = ascii(null, { theme: o.theme, background: o.background, paused: true, adapt: false, [hosted]: host });
 
   // Everything on the GPU, built at the start (once the programs are made, side by side where the context can) and
   // again when a lost context comes back.
@@ -272,7 +274,7 @@ export function carve(canvas, options = {}) {
   function loadFont() {
     if (!document.fonts) return;
     const font = o.font;
-    document.fonts.load(`${weight()} 40px "${font}"`).then(() => { if (!stopped && o.font === font) glyphs(); }, () => {});
+    document.fonts.load(`${weight()} 40px "${font}"`).then(() => { if (!stopped && o.font === font) { glyphs(); dirty = true; wake(); } }, () => {});
   }
   loadFont();
 
@@ -343,7 +345,8 @@ export function carve(canvas, options = {}) {
   // as it is. Paused, with no sweep, no onFrame and nothing changed or easing, nothing can come of a frame: no frames are
   // asked for till a change or a new size; nor out of view, with no sweep and no onFrame. On a machine that can't keep up (field.js's slowMachine) it draws at half the
   // canvas px (the same cells on screen), then less often.
-  let stepped = num(o.start, 0, DEFAULTS.start), steppedAt = -Infinity, dirty = true, whole = true;
+  // At dim 0, once drawn so, a new moment changes nothing: it rests too, as it does without WebGL.
+  let stepped = num(o.start, 0, DEFAULTS.start), steppedAt = -Infinity, dirty = true, whole = true, blank = false;
   const line = timeline(stepped, stepped, () => o, () => settings(o.live).speed, eased, slow);
   const frames = frameLoop(canvas, (now) => {
     if (stopped) return false;
@@ -370,9 +373,14 @@ export function carve(canvas, options = {}) {
     if (!o.paused) line.flowed += (dt / 1000) * settings(o.live).speed;
     if (now - steppedAt >= 900 / FPS) { steppedAt = now; stepped = line.flowed; }
     const given = line.outside(o), t = o.paused ? line.last : Number.isFinite(given) ? given : stepped;
-    if ((dirty || t !== line.last) && slow.may(now)) { line.last = t; dirty = false; render(t, whole); whole = false; slow.drawn(now, !!resources.gpu); }
+    const none = eased.dim.value === 0;
+    if ((dirty || (t !== line.last && !(blank && none))) && slow.may(now)) {
+      // Out of nothing, the glyphs are this moment's own, not eased on from those before it.
+      if (blank && !none && resources.gpu) { resources.gpu.fresh = true; whole = true; }
+      line.last = t; dirty = false; blank = none && !!resources.gpu; render(t, whole); whole = false; slow.drawn(now, !!resources.gpu);
+    }
     const { away } = frames;
-    if (stopped || (!away && (sweep || dirty || eased.moving || !o.paused || typeof o.onFrame === 'function'))) return true;
+    if (stopped || (!away && (sweep || dirty || eased.moving || typeof o.onFrame === 'function' || !(o.paused || (blank && none) || !resources.gpu)))) return true;
     return line.rest(away);
   }, () => { dirty = true; woke(); }, () => !!(sweep || o.onFrame));
   // A rest is over (or goes on, out of view). The field having moved on unseen, its glyphs start from the moment they
@@ -397,9 +405,11 @@ export function carve(canvas, options = {}) {
       // and held paused it is the one drawn.
       if ('start' in rest) { woke(); line.flowed = stepped = line.last = num(o.start, 0, DEFAULTS.start); }
       if (fresh && resources.gpu) resources.gpu.fresh = true;
-      if (o.theme !== before.theme) { stone.set({ theme: o.theme }); forms.set({ theme: o.theme }); }
       if (o.font !== before.font || o.theme !== before.theme) { glyphs(); loadFont(); }
-      if (changed.includes('theme') || changed.includes('background')) paper = paint(o.background, THEMES[o.theme]);
+      if (changed.includes('theme') || changed.includes('background')) {
+        paper = paint(o.background, THEMES[o.theme]);
+        for (const part of [stone, forms]) part.set({ theme: o.theme, background: o.background });
+      }
       if ('dim' in rest && !eased.dimIs(o.dim)) { eased.dimAt(o.dim); dirty = true; }
       if ('start' in rest || fresh || changed.some((k) => k !== 'dim' && !READ_EACH_FRAME.includes(k))) dirty = whole = true;
       if (changed.length || dirty) wake();

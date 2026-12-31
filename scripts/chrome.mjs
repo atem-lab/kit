@@ -44,7 +44,9 @@ export async function runPage(page, { budget = 8000 } = {}) {
   try {
     const dom = await new Promise((ok, fail) => execFile(findChrome(),
       ['--headless=new', ...linux, '--window-size=1200,900', `--virtual-time-budget=${budget}`, '--dump-dom', url],
-      { maxBuffer: 64 * 1024 * 1024, timeout: 180000 }, (err, stdout) => (err ? fail(err) : ok(stdout))));
+      { maxBuffer: 64 * 1024 * 1024, timeout: 180000 }, 
+      // (its page done, a Chrome that fails as it closes has done its work: a loaded machine, a display gone to sleep)
+      (err, stdout) => (err && !/<pre id="out">\{[\s\S]*\}<\/pre>/.test(stdout || '') ? fail(err) : ok(stdout))));
     const m = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/);
     if (!m || m[1].startsWith('pending')) throw new Error(`${page} did not finish (${m ? m[1] : 'no output'}).`);
     const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');

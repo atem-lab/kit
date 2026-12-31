@@ -12,6 +12,8 @@ export const AGENT_THEMES: Record<AgentTheme, AgentColors>;
 export type AgentState = {
   theme?: AgentTheme;
   colors?: Partial<AgentColors>;
+  /** How far it has turned, in radians (default t × (spin + think × 1.4)): give it when spin or think changes as it goes. */
+  angle?: number;
   spin?: number;
   think?: number;
   talk?: number;
@@ -24,6 +26,9 @@ export function drawAgent(ctx: CanvasRenderingContext2D, size: number, t: number
 export function resetAgentGlyphs(): void;
 /** The frames of a living one (agent, molten): draw() in each, none asked for while the canvas is out of view (it goes on 300 px before it comes in). Returns stop(). */
 export function whileSeen(canvas: HTMLCanvasElement, draw: () => void): () => void;
+export type Living<O> = { set(options: Partial<O>): void; stop(): void };
+/** What a living one is, whatever draws it: agent() and molten() are this with drawAgent and drawMolten. */
+export function living<O extends { theme?: AgentTheme; fps?: number; mood?: AgentMood; look?: [number, number] | null }>(canvas: HTMLCanvasElement, options: O, draw: (ctx: CanvasRenderingContext2D, size: number, now: { t: number; think: number; talk: number; angle: number; flow: number; glad: boolean; look: [number, number] }, options: O) => void): Living<O>;
 export type AgentMood = 'idle' | 'thinking' | 'talking' | 'glad';
 export type Agent = { set(options: { mood?: AgentMood; theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number }): void; stop(): void };
 export function agent(canvas: HTMLCanvasElement, options?: { theme?: AgentTheme; colors?: Partial<AgentColors>; look?: [number, number] | null; fps?: number; mood?: AgentMood }): Agent;

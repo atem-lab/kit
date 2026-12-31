@@ -2,7 +2,7 @@
 // in which version, on which page. Never the message (it can carry what somebody typed), never an address, a person or
 // a number for one. Any app takes it: a page (`watch`), a server's function (`guard`), a framework's own hook
 // (`report`). Without JavaScript, the same few words posted to the same address do (README, "Errors").
-//   const { watch } = errors({ app: 'atem-lab.com', version: 'a1b2c3d', page: () => location.pathname });
+//   const { watch } = errors({ app: 'atem-lab.com', version: 'a1b2c3d', page: () => (PAGES.includes(location.pathname) ? location.pathname : '') });
 //   watch();
 
 /** In a page's <head>, before any other script: keeps what goes wrong until watch() has loaded and takes it over. */
@@ -20,7 +20,8 @@ function ours(file, own) {
   const at = plain(file).replace(/[?#].*$/, ''), root = own.map(plain).find((o) => at.startsWith(o));
   if (root === undefined) return '';
   const path = '/' + at.slice(root.length).replace(/^\/+/, '');
-  return CODE.test(path) ? path : 'page';
+  // In the letters the server takes, and no longer than it takes: one file's odd name must not lose the whole report.
+  return CODE.test(path) ? path.replace(/[^\w@.()[\]+~/-]/g, '_').replace(/^\/.*(?=.{149}$)/, '/') : 'page';
 }
 
 /** What is told of an error: its kind and where in our own code it came from, innermost first. `event` is the browser's, for an error without a stack. */
@@ -33,17 +34,20 @@ export function strip(error, own, event) {
     if (f && at.length < FRAMES && !(last && last.file === f && last.line === line && last.col === col)) at.push({ file: f, line, col });
   };
   if (is && typeof error.stack === 'string') {
-    // The message stands at the top of some browsers' stacks: out first, so that nothing in it is read as a place.
-    const said = typeof error.message === 'string' ? error.message : '';
-    for (const l of (said ? error.stack.replace(said, () => '') : error.stack).split('\n')) { const m = FRAME.exec(l.trimEnd()); if (m) add(m[1], +m[2], +m[3]); }
+    // Chrome and Node put `Name: message` at the top of the stack: out first, so that nothing in it is read as a place.
+    // (Only there: a short message can stand in a file's name too.)
+    const said = typeof error.message === 'string' ? error.message : '', top = said ? error.stack.indexOf(said) : -1;
+    const head = top === 0 || (top > 0 && /^[^\n@]*: $/.test(error.stack.slice(0, top)));
+    for (const l of (head ? error.stack.slice(top + said.length) : error.stack).split('\n')) { const m = FRAME.exec(l.trimEnd()); if (m) add(m[1], +m[2], +m[3]); }
   }
   if (!at.length && event && event.filename) add(event.filename, event.lineno || 0, event.colno || 0);
   return { kind: /^[A-Za-z]\w{0,39}$/.test(name) ? name : is ? 'Error' : 'Thrown', at };
 }
 
 /** One app's errors. `report` tells of one, `watch` of every one a page doesn't catch, `guard` of what a server's function throws (and throws it on). None of them ever throws by itself. */
-export function errors({ app, version = '', to = 'https://api.atem-lab.com/error', where = typeof document === 'undefined' ? 'server' : 'browser', own = typeof location === 'undefined' ? [] : [location.origin + '/'], page = '', send }) {
+export function errors({ app, version = '', to = 'https://api.atem-lab.com/error', where = typeof document === 'undefined' && typeof importScripts === 'undefined' ? 'server' : 'browser', own = typeof location === 'undefined' ? [] : [location.origin + '/'], page = '', send }) {
   const told = new Map();
+  version = String(version).replace(/[^\w.:+-]/g, '-').slice(0, 40);
   const post = send || ((r) => fetch(`${to}/${app}`, {
     // Plain text and no-cors: the browser asks nobody's leave first. No cookies, and of the address only the site.
     method: 'POST', body: JSON.stringify(r), mode: 'no-cors', credentials: 'omit', referrerPolicy: 'origin', keepalive: true,
@@ -65,7 +69,7 @@ export function errors({ app, version = '', to = 'https://api.atem-lab.com/error
   return {
     report,
     guard: (fn) => async function (...args) { try { return await fn.apply(this, args); } catch (e) { await report(e); throw e; } },
-    watch(target = window) {
+    watch(target = globalThis) {
       // The browser's own notice that a size changed again while it was being told of: nothing broke, and no error comes with it.
       const notice = (e) => e.type === 'error' && !e.error && /^ResizeObserver loop/.test(e.message);
       const hear = (e) => { if (!notice(e)) tell(e.type === 'unhandledrejection' ? e.reason : e.error, e); };
