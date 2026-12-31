@@ -34,9 +34,9 @@ export const TYPING = Object.freeze({ lead: 900, type: 75, erase: 40, tail: 1000
  * then takes the colour of what it wrote. Asked for something else on the way, it takes back what doesn't belong and
  * writes that; nobody waits for the colour before the next word. Every call gives a promise for the moment the cursor
  * is at rest where it was last sent.
- * reduced: true (or prefers-reduced-motion, if not given) goes there at once.
+ * reduced: true goes there at once: an app's own setting. The system's prefers-reduced-motion is never read.
  */
-export function typeName(el, { reduced, lead = TYPING.lead, type = TYPING.type, erase = TYPING.erase, tail = TYPING.tail, settle = TYPING.settle } = {}) {
+export function typeName(el, { reduced = false, lead = TYPING.lead, type = TYPING.type, erase = TYPING.erase, tail = TYPING.tail, settle = TYPING.settle } = {}) {
   const out = el.querySelector('.of'), colour = drop(el, { spread: settle });
   let of = el.dataset.of || '', text = out.textContent, timer = 0, rests = false, arrive = null, done = Promise.resolve();
   const there = () => (el.dataset.of || '') === of && out.textContent === text;
@@ -56,7 +56,7 @@ export function typeName(el, { reduced, lead = TYPING.lead, type = TYPING.type, 
   };
   const go = (k, words) => {
     of = k; text = words;
-    if (reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reduced) {
       if (of) el.dataset.of = of; else delete el.dataset.of;
       out.textContent = text; cursor(''); colour.go(true); colour.stop(); end();
       return done;

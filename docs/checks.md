@@ -87,7 +87,7 @@ software, which is slow, so it runs the two parts at the same time, on a machine
   cursor size, its foot on the letters' line, the bar as tall as the capitals; a box 1.04 m tall holds the whole cursor; `--name-size` holds on the narrowest phones.
 - **The writing**: ink and a blink (on 55 % of 0.8 s, the same in `tokens.js` and `name.css`), still while letters come and
   go, a blink, then the colour; sent elsewhere on the way it keeps one promise and takes back no more than it must;
-  `stop()` stops it; reduced, it is there at once. The colour's canvas is in the cursor's place, goes from ink to colour
+  `stop()` stops it; with `reduced` it is there at once, and under the system's reduced motion it writes all the same. The colour's canvas is in the cursor's place, goes from ink to colour
   and leaves nothing behind, on one context for the page, none before a name writes; with the context lost, before or on
   the way, or no WebGL at all, the colour still spreads.
 - **The demo**: `demo.html` loads without an error and draws every product's marks.

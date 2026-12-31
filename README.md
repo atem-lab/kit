@@ -82,7 +82,7 @@ a.className = 'name';  a.innerHTML = nameHTML('atem');
 - A name is written in the page's ink; only Orrery's label has a colour of its own (`tone` in `tokens.js`).
 - Defaults work alone: `ascii(canvas)` and `agent(canvas)` need nothing else.
 - Importing costs nothing: a module draws nothing and asks for no GPU until it is called.
-- The backdrops and agents move by default and don't read the system's reduced-motion setting: an app whose own setting
+- The backdrops, the agents and the name's cursor move by default and don't read the system's reduced-motion setting: an app whose own setting
   turns motion off holds a backdrop with `paused: true` (`agent()` and `molten()` have no `paused`: show a frame with
   `drawAgent` or `drawMolten` instead).
 - Fonts load from the same origin as the page: no third party sees a visit.
@@ -92,19 +92,19 @@ a.className = 'name';  a.innerHTML = nameHTML('atem');
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.23.0
+npm install github:atem-lab/kit#v0.23.1
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.23.0        # in the site's repo: fetches the tag into /kit/v0.23.0/
+scripts/kit.sh v0.23.1        # in the site's repo: fetches the tag into /kit/v0.23.1/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.23.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.23.1/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.23.0/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.23.1/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```

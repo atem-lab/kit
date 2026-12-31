@@ -3,6 +3,17 @@
 One entry a version, newest first; it is also the release's notes. **Do this** is what an app has to change when it takes that
 version, whatever version it comes from in between.
 
+## v0.23.1
+
+**Do this**
+
+- `typeName`: nothing. If you gave `reduced: false` only so that it always writes, you can take it out.
+
+**Bugs gone**
+
+- The name's cursor writes under the system's reduced-motion setting too, as everything else here moves: only an app's own
+  `reduced: true` makes it go there at once.
+
 ## v0.23.0
 
 **Do this**

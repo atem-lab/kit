@@ -266,6 +266,17 @@ await check('name: typeName types a product after ATEM and takes it back', async
   watch.disconnect(); a.remove();
   return out.length ? out.join('; ') : true;
 });
+// Motion is on unless an app says otherwise: the system's reduced-motion setting is never read.
+await check('name: typeName writes under prefers-reduced-motion too', async () => {
+  const { name, typeName } = await names(), a = name('atem'), had = window.matchMedia;
+  window.matchMedia = (q) => (/reduced-motion/.test(q) ? { matches: /reduce\)/.test(q), media: q, addEventListener() {}, removeEventListener() {} } : had.call(window, q));
+  try {
+    const t = typeName(a, { lead: 4, type: 1, erase: 1, tail: 4, settle: 4 }), going = t.to('ns');
+    const wrote = a.dataset.typing === 'blink' && !a.dataset.of;
+    await going;
+    return wrote && a.dataset.of === 'ns' ? true : 'it went there at once';
+  } finally { window.matchMedia = had; a.remove(); }
+});
 // The cursor's drop: a canvas in the cursor's own place only while it moves, from ink to the product's colours and back;
 // without WebGL, or with its context taken, too; and one context for the page, asked for only when a name first writes.
 {

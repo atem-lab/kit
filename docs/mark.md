@@ -53,7 +53,7 @@ terminal's does (900 ms), holds still while letters come (75 ms each) or go (40 
 the product's colour spreads through it as a drop does in water (1.7 s); back to ATEM the same. The times are options
 (`TYPING`). Asked for something else on the way, it takes back only what doesn't belong and goes there, without waiting for
 the colour; every call's promise resolves once the cursor is at rest where it was last sent. `stop()` ends it where it is.
-Under prefers-reduced-motion, or with `reduced: true`, it is there at once. The colour is drawn on a small canvas
+With `reduced: true` it is there at once; the system's reduced-motion setting is never read. The colour is drawn on a small canvas
 (`drop.js`) that is in the page only while it moves: at rest the cursor is CSS. All names share one WebGL context, made
 the first time one writes; without WebGL, or once the browser has taken the context, the drop spreads round and soft on a
 2D canvas, and the writing is the same.
