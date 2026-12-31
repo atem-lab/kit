@@ -9,6 +9,6 @@
    when every check has passed does it make the tag and the release in one go, with every product's icons (`icons.zip`),
    the small modules (`min.zip`) and the changelog's entry as its notes. Nobody pushes a tag by hand: one can't be there
    before the checks have passed, and a version released once is refused.
-4. Move each place that uses it, with its icons in the same step: in North Star `npm run atem-kit -- v0.22.0`, on atem-lab.com
-   `scripts/kit.sh v0.22.0` (it also points the pages at the new folder; the folder they had stays for one release, for
+4. Move each place that uses it, with its icons in the same step: in North Star `npm run atem-kit -- v0.23.0`, on atem-lab.com
+   `scripts/kit.sh v0.23.0` (it also points the pages at the new folder; the folder they had stays for one release, for
    pages a browser has cached, and older ones no page asks for are removed).

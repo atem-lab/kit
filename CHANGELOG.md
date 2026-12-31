@@ -3,7 +3,7 @@
 One entry a version, newest first; it is also the release's notes. **Do this** is what an app has to change when it takes that
 version, whatever version it comes from in between.
 
-## Next
+## v0.23.0
 
 **Do this**
 

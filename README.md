@@ -92,19 +92,19 @@ a.className = 'name';  a.innerHTML = nameHTML('atem');
 **An app with a bundler** (North Star): a tagged version from GitHub.
 
 ```sh
-npm install github:atem-lab/kit#v0.22.0
+npm install github:atem-lab/kit#v0.23.0
 ```
 
 **A static site** (atem-lab.com): a copy of a tagged version in a folder of its own, served from the site itself.
 
 ```sh
-scripts/kit.sh v0.22.0        # in the site's repo: fetches the tag into /kit/v0.22.0/
+scripts/kit.sh v0.23.0        # in the site's repo: fetches the tag into /kit/v0.23.0/
 ```
 
 ```html
-<link rel="stylesheet" href="/kit/v0.22.0/src/fonts.css">
+<link rel="stylesheet" href="/kit/v0.23.0/src/fonts.css">
 <script type="module">
-  import { obsidian } from '/kit/v0.22.0/src/obsidian.js';   // or { ascii } from …/ascii.js
+  import { obsidian } from '/kit/v0.23.0/src/obsidian.js';   // or { ascii } from …/ascii.js
   obsidian(document.querySelector('canvas.field'));
 </script>
 ```
